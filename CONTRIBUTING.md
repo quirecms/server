@@ -13,7 +13,7 @@ export HOST_UID=$(id -u) HOST_GID=$(id -g)
 docker compose -f compose.dev.yaml run --rm php composer install
 docker compose -f compose.dev.yaml run --rm php composer qa     # code style, Rector, PHPStan, tests: what CI runs
 docker compose -f compose.dev.yaml run --rm php composer fix    # apply code style and Rector's changes
-docker compose -f compose.dev.yaml down                          # stop the development database
+docker compose -f compose.dev.yaml down -v --rmi all            # remove what it made: containers, image, network
 ```
 
 Two checkouts side by side (e.g. worktrees) share one development database and image unless you set `COMPOSE_PROJECT_NAME` differently for each.
