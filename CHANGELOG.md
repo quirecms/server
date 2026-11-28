@@ -4,14 +4,30 @@ All notable changes to Quire Server. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+## [0.7.1] - 2026-11-28
+
+Updates reach this release: 0.7.0's image said it was 0.7.0-rc.2, so every update to 0.7.0 was refused and rolled back. 0.7.1 is 0.7.0 with that fixed, on Symfony 8.1.12 and restic 0.20.0, which fix security flaws. It updates only a server on 0.6.0 or later.
+
 ### Security
 
+- **Backups off the server are made and read with restic 0.20.0** (from 0.19.1). Its restore refuses a snapshot whose folders list a name twice or out of order, which let a snapshot made to harm write outside the folder it was restored into. Only someone who can write to the backups' bucket could make one.
 - **The agent runs on Symfony 8.1.12,** which fixes flaws its packages had: among them, the mailer's `require_tls` could be bypassed, and replies injected right after STARTTLS were trusted, by a man in the middle (the server's notification emails go through it). Also fixed: the HTTP client, redirects, and the generation of URLs.
 
 ### Fixed
 
 - **A release made from a release candidate says its own version.** 0.7.0 shipped its candidate's image as it was, which said it was 0.7.0-rc.2, so every update to 0.7.0 was refused and rolled back (sites kept running), and a new server installed with it said 0.7.0-rc.2. A release's image is now the candidate's with only its version changed: the same layers, which the release checks for each platform before anything is signed, refusing any other difference. Every release's image is also run before it's signed, and must say it's the release, as an update checks. Update to this release from 0.6.0 or later, 0.7.0 included.
 - **A release's arm64 image is scanned for known flaws too.** The scan before signing read only the amd64 image, so a flaw with a fix in the arm64 image's packages didn't stop a release. Each platform is now scanned, and a flaw in either stops it.
+
+### Upgrading
+
+- **From 0.6.0 or 0.6.1:** `quire-server update --to=0.7.1`. What 0.7.0's notes say about updating from 0.6 applies to it: the agent writes every site's scope files and Compose files again, and makes each running site's containers again once, a few seconds offline each.
+- **A server installed with 0.7.0** (which says it's 0.7.0-rc.2): `quire-server update --to=0.7.1`.
+- **A server whose update to 0.7.0 was rolled back** is on 0.6 and updates as one.
+- **From 0.5 or older:** update to 0.6.1 first (`quire-server update --to=0.6.1`), then to 0.7.1.
+
+### Known limits
+
+- **0.7.0's still apply:** the Docker gate runs as root, and an undo to 0.6 leaves sites on this release's containers until 0.6's agent starts again.
 
 ## [0.7.0] - 2026-11-24
 
@@ -293,7 +309,8 @@ The first release.
 - Sites deployed from a Git repository.
 - Signed releases: images and files checked before installing.
 
-[Unreleased]: https://github.com/quirecms/server/compare/v0.7.0...HEAD
+[Unreleased]: https://github.com/quirecms/server/compare/v0.7.1...HEAD
+[0.7.1]: https://github.com/quirecms/server/compare/v0.7.0...v0.7.1
 [0.7.0]: https://github.com/quirecms/server/compare/v0.6.1...v0.7.0
 [0.6.1]: https://github.com/quirecms/server/compare/v0.6.0...v0.6.1
 [0.6.0]: https://github.com/quirecms/server/compare/v0.5.2...v0.6.0
