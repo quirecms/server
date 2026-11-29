@@ -11,7 +11,7 @@ use Quire\Server\Tests\Registry\RegistryTestCase;
 use Symfony\Component\Filesystem\Filesystem;
 
 /**
- * The server's key for its backups (D-36), as the registry records it: made once, and never made anew
+ * The server's key for its backups, as the registry records it: made once, and never made anew
  * silently when it went missing or was replaced, since other servers trust the recorded one.
  */
 final class BackupSigningTest extends RegistryTestCase

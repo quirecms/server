@@ -35,7 +35,6 @@ final class RepositoryTest extends TestCase
         yield 'http, unencrypted' => ['http://github.com/me/blog.git'];
         yield 'a way out of the path' => ['https://github.com/me/../../etc'];
         yield 'credentials in the address' => ['https://user:token@github.com/me/blog.git'];
-        // The audit's (ISO-12, FUZZ-10)
         yield 'a token as the user of an HTTPS address' => ['https://token@github.com/a/b'];
         yield 'the server\'s PostgreSQL' => ['ssh://git@quire-database:5432/x'];
         yield 'the server\'s own containers' => ['git@quire-agent:repo'];

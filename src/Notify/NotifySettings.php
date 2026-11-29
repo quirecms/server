@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace Quire\Server\Notify;
 
 /**
- * Who hears of problems, and how (server.env, QUIRE_SERVER_NOTIFY_*; D-35): an email address, through
+ * Who hears of problems, and how (server.env, QUIRE_SERVER_NOTIFY_*): an email address, through
  * the server's mailer (QUIRE_SERVER_MAILER_DSN), and a webhook (HTTPS, each request signed with a
  * secret only the agent reads). Neither, both or one of them.
  */

@@ -239,7 +239,7 @@ fetch() {
 		|| die "The signature of the release's image didn't check out: not installing."
 	note 'Its image'\''s signature checks out too'
 
-	# Its checksum is signed; still, only plain files and folders, inside it (MAINT-11): no link, no
+	# Its checksum is signed; still, only plain files and folders, inside it: no link, no
 	# hard link, no absolute path or "..", whatever the archive says
 	tar -tvzf "$work/$archive" | cut -c1 | grep -qv '^[d-]$' && die "$archive has links in it: not installing."
 	tar -tzf "$work/$archive" | grep -Eq '^/|(^|/)\.\.(/|$)' && die "$archive has paths outside itself: not installing."
@@ -251,7 +251,7 @@ install_files() {
 	if [ -f "$root/server/server.env" ]; then
 		say "Quire Server is installed in $root/server already: finishing what's left"
 		# Its files as the release (or the last update) left them, before any of them runs as root
-		# (SUPPLY-08): one changed since is said, not run
+		#: one changed since is said, not run
 		if [ -f "$root/server/.installed-files" ]; then
 			changed=$(cd "$root/server" && sha256sum -c --quiet .installed-files 2>/dev/null | sed 's/: .*//' | head -n 20)
 			[ -z "$changed" ] || die "Files of the installed server changed since it was installed or updated: $(echo "$changed" | tr '\n' ' ')
@@ -327,7 +327,7 @@ install_files() {
 	note 'Command: quire-server'
 }
 
-# The range sites' addresses come from (QUIRE_SERVER_SITE_NETWORKS, D-34): none this machine routes
+# The range sites' addresses come from (QUIRE_SERVER_SITE_NETWORKS): none this machine routes
 # elsewhere. Docker doesn't check an explicit subnet against the host's routes, so sites with addresses
 # a VPN or a cloud network also has would lose their traffic to it. Refused before any site has its
 # addresses (sites keep the ones they have); reported after that, as "quire-server up" does.
@@ -370,10 +370,10 @@ check_site_range() {
 	die "This machine routes part of the range sites' addresses come from ($range) elsewhere: $(printf '%s' "$overlaps" | tr '\n' ',' | sed 's/,/, /g'). Sites with addresses there would lose their traffic to it. Run the installer again with ${free:+--site-networks=$free, which nothing here routes, or }--site-networks=<another private range, /8 to /22>."
 }
 
-# PostgreSQL's connections, for this machine's memory (D-39): set in server.env, also on a machine
+# PostgreSQL's connections, for this machine's memory: set in server.env, also on a machine
 # that was resized since the install
 size_database() {
-	# A release from before D-39 has no sizing
+	# A release before 0.4.0 has no sizing
 	[ -f "$root/server/bin/database-connections.sh" ] || return 0
 	# shellcheck source=/dev/null
 	. "$root/server/bin/database-connections.sh"

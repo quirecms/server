@@ -8,7 +8,7 @@ use Doctrine\DBAL\Connection;
 use Quire\Server\Registry\Schema;
 
 /**
- * What the nightly checks found (D-37), kept until they run again: the watch makes a problem of each
+ * What the nightly checks found, kept until they run again: the watch makes a problem of each
  * that fails ("check:<name>"), and "quire-server status" shows them all.
  */
 final readonly class Checks

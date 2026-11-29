@@ -50,7 +50,7 @@ final readonly class ServerBackup
         self::seal($this->directory)->seal($this->directory, self::FILES);
     }
 
-    /** What a backup is: sealed together (HOST-13) */
+    /** What a backup is: sealed together */
     private const array FILES = ['backup.json', 'files.tar', 'database.dump'];
 
     /** The updater's seal: its key is in the server's folder, three levels up (/srv/quire/backups/server/<time>) */

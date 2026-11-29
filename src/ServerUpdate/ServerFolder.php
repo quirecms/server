@@ -19,7 +19,7 @@ final readonly class ServerFolder
     /**
      * The machine's own: never replaced by a release, nor taken from one. The updater's seal key too
      * (Seal): removed with a release's files, every update would leave the updater trusting what it
-     * didn't seal. And the agent's: the key that signs its backups (signing/, D-36: removed, the next
+     * didn't seal. And the agent's: the key that signs its backups (signing/: removed, the next
      * night made another, and other servers stopped trusting this one's backups), and its work folder.
      */
     public const array KEPT = ['server.env', 'domains', 'keys', '.updater-key', 'signing', 'work'];
@@ -83,7 +83,7 @@ final readonly class ServerFolder
     }
 
     /**
-     * The release's files and their checksums (SUPPLY-08), as install.sh writes them: running it
+     * The release's files and their checksums, as install.sh writes them: running it
      * again checks them before it runs any.
      */
     private function writeManifest(): void

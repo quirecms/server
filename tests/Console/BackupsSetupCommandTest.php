@@ -95,7 +95,7 @@ final class BackupsSetupCommandTest extends RegistryTestCase
     }
 
     /**
-     * SEC-0015: a machine that restores another server's backups (a drill, a new machine after an
+     * a machine that restores another server's backups (a drill, a new machine after an
      * incident) with a key that only reads. Setup takes it, says so, and restic never locks.
      */
     public function testAKeyThatOnlyReadsIsTakenForRestoresOnly(): void

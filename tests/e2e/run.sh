@@ -13,7 +13,7 @@
 #   E2E_ONLY=backups tests/e2e/run.sh … backups off the server (restic, on an S3 service of its own)
 #   E2E_ONLY=database tests/e2e/run.sh … the server's PostgreSQL upgraded to the next major
 #                                             (E2E_POSTGRES_NEXT, else 19rc1-alpine), undone, cleaned
-#   E2E_ONLY=links tests/e2e/run.sh …  sites' links (D-34): the last release before them (0.3.1) installed with
+#   E2E_ONLY=links tests/e2e/run.sh …  sites' links: the last release before them (0.3.1) installed with
 #                                             a site on the shared networks, moved to this checkout (its files and agent),
 #                                             a second site added; what each reaches of the other and the server
 #   E2E_ONLY=rollback tests/e2e/run.sh … a release before 0.6 (E2E_ROLLBACK_FROM, else 0.5.2) refused by this
@@ -208,7 +208,7 @@ postgres_password=$(inside "sed -n 's/^QUIRE_SERVER_POSTGRES_PASSWORD=//p' /srv/
 pg() { inside "docker exec -e PGPASSWORD=$postgres_password quire-server-database-1 psql -U postgres -Atc \"$1\""; }
 
 if want adopt && ! from_release; then
-echo '== Problems reach the owner (D-35): once when they start, once when they are over'
+echo '== Problems reach the owner: once when they start, once when they are over'
 # The owner's mailbox: Mailpit, where the agent reaches it (the server's network)
 inside 'docker run -d --name mailpit --network quire-data --network-alias mailpit -p 127.0.0.1:8025:8025 axllent/mailpit:v1.33.0@sha256:9b3a463be15354c0f0eba91697d80e3e0d8a5623ef0e627cacc836bc17fd5231 >/dev/null'
 # And the owner's webhook: HTTPS, with a certificate from an authority of this run's own, which only
@@ -251,7 +251,7 @@ inside 'docker rm -f mailpit webhook >/dev/null && cp -p /root/server.env.before
 fi
 
 if linking; then
-echo '== A site of a release before links (D-34): on the networks every site shares'
+echo '== A site of a release before links: on the networks every site shares'
 inside 'quire-server site:add jane --domain=jane.test --admin-email=jane@example.com --title="Jane" 2>&1' > "$logs"/add-jane.log || true
 check 'jane runs on the release' "inside 'quire-server site:list' | grep jane | grep -q running"
 # A container's networks and addresses: "<network>=<address> …"
@@ -405,7 +405,7 @@ inside 'quire-server site:packages jane add quire/analytics --yes' > "$logs"/bac
 inside 'docker exec jane-php-1 bin/console quire:extension:enable quire-analytics --no-interaction >/dev/null && docker exec jane-php-1 bin/console quire:settings:set quire-analytics.ga4_id G-E2EORIGINAL1 --no-interaction >/dev/null' 2>&1 | sed 's/^/    /'
 ga4() { inside "docker exec $1-php-1 bin/console quire:settings:list --no-interaction" 2>/dev/null | grep 'quire-analytics.ga4_id' | grep -o 'G-[A-Z0-9]*' || true; }
 check 'jane counts its visits in its own Google Analytics' "[ \"\$(ga4 jane)\" = G-E2EORIGINAL1 ]"
-# A mailer of the site's own, with a token (SEC-0014: a copy on another server must not send with it)
+# A mailer of the site's own, with a token (a copy on another server must not send with it)
 inside "printf '%s\\n' 'smtp://own:prod-token@mail.own.test:25' | quire-server site:mail jane --set >/dev/null 2>&1" || true
 check 'jane sends email with a mailer of its own' "inside 'quire-server site:mail jane' | grep -qF 'smtp://own:(password)@mail.own.test:25'"
 # And its code names one too, in its own .env files (which a MAILER_DSN left out of prod.env would let decide)
@@ -428,14 +428,14 @@ check 'restored over itself, it keeps its mailer' "inside 'quire-server site:mai
 check 'the restore is recorded, and it was backed up first' "inside 'quire-server operations' | grep -q 'site.restore.*succeeded' && inside 'ls /srv/quire/backups/jane/before-restore-*.tar'"
 check 'nothing of the restore is left on the server' "[ -z \"\$(inside 'ls -d /srv/quire/backups/jane/from-off-server-* /srv/quire/backups/jane/off-server-*.tar 2>/dev/null')\" ]"
 
-echo '== Backups that prove where they come from (D-36)'
+echo '== Backups that prove where they come from'
 # restic on the repository as anyone with its password would (in the agent's container, which has it)
 anyone() { inside "docker exec -e RESTIC_REPOSITORY=s3:http://s3:9000/quire-backups/server-1 -e RESTIC_PASSWORD='$password' -e AWS_ACCESS_KEY_ID=e2e-key -e AWS_SECRET_ACCESS_KEY=e2e-secret -e AWS_DEFAULT_REGION=us-east-1 -e RESTIC_CACHE_DIR=/tmp/anyone quire-server-agent-1 restic $1"; }
 public_key=$(inside 'quire-server status' | grep -o 'ed25519:[A-Za-z0-9+/=]*' | head -1)
 check 'the server signs its backups: its public key is shown, at setup too' "[ -n '$public_key' ] && tr -d '\n ' < $logs/setup.log | grep -qF '$public_key'"
 check 'the list of the backups it made is signed, and backed up' "anyone 'snapshots --json --tag quire-provenance' | grep -q '\"id\"'"
 check 'its key is in none of them' "! anyone 'snapshots --json' | grep -q /server/signing && [ \"\$(inside 'stat -c %a /srv/quire/server/signing/backups.key')\" = 600 ]"
-# The audit's ISO-08: a snapshot under jane's tags, made with the password, newer than jane's own
+# A snapshot under jane's tags, made with the password, newer than jane's own
 inside "docker exec quire-server-agent-1 sh -c 'echo planted > /srv/quire/backups/jane/off-server-planted.tar'"
 planted=$(anyone 'backup --json --host quire-server --tag quire-site --tag site:jane /srv/quire/backups/jane/off-server-planted.tar' | sed -n 's/.*"snapshot_id":"\([0-9a-f]*\)".*/\1/p')
 inside 'rm -f /srv/quire/backups/jane/off-server-planted.tar'
@@ -469,12 +469,12 @@ check 'a name taken isn'\''t restored over' "inside 'quire-server backups:restor
 inside "QUIRE_SERVER_BACKUP_SETUP_SECRET_KEY=e2e-secret QUIRE_SERVER_BACKUP_SETUP_PASSWORD='$password' quire-server backups:setup $repository --existing --host=server-2 --yes >/dev/null 2>&1"
 check 'another server'\''s backups are listed by its name' "! inside 'quire-server backups jane' | grep -qE '^ +[0-9a-f]{8} ' && inside 'quire-server backups jane --from-server=quire-server' | grep -qE '^ +[0-9a-f]{8} '"
 check 'another server'\''s backups need its public key' "inside 'quire-server backups:restore jane --from-server=quire-server --as=moved --domain=moved.test --yes 2>&1' | tr -s ' \n' ' ' | grep -q 'signed-by' && ! inside 'quire-server site:list' | grep -q moved"
-# This server has a mailer of its own now: a copy mustn't get it by default either (SEC-0014)
+# This server has a mailer of its own now: a copy mustn't get it by default either
 inside 'cp -p /srv/quire/server/server.env /root/server.env.before-mailer'
 inside "printf '%s' 'smtp://server:server-token@mail.server.test:25' | quire-server settings:set MAILER_DSN >/dev/null 2>&1" || true
 inside "quire-server backups:restore jane --from-server=quire-server --signed-by='$public_key' --as=moved --domain=moved.test --yes 2>&1" | tee "$logs"/moved.log | sed 's/^/    /'
 check 'a site moves from another server'\''s backups' "grep -q 'moved\" runs' $logs/moved.log && inside 'curl -sk --resolve moved.test:443:127.0.0.1 https://moved.test/' | grep -q 'Jane before'"
-check 'the copy sends no email, though this server has a mailer and its backup had one (SEC-0014)' "grep -q 'It sends no email' $logs/moved.log && inside 'quire-server site:mail moved' | grep -q 'nothing' && ! inside 'grep -qe prod-token -e server-token /srv/quire/sites/moved/prod.env'"
+check 'the copy sends no email, though this server has a mailer and its backup had one' "grep -q 'It sends no email' $logs/moved.log && inside 'quire-server site:mail moved' | grep -q 'nothing' && ! inside 'grep -qe prod-token -e server-token /srv/quire/sites/moved/prod.env'"
 check 'no email is what its containers run with, whatever its own .env files say' "[ \"\$(inside 'docker exec moved-php-1 printenv MAILER_DSN')\" = null://null ] && [ \"\$(inside 'docker exec moved-worker-1 printenv MAILER_DSN')\" = null://null ]"
 check 'its token is in none of the restore'\''s output' "! grep -q prod-token $logs/moved.log"
 check 'the copy'\''s Google Analytics is off, and the original'\''s as it was' "grep -q 'Its Google Analytics is off' $logs/moved.log && [ -z \"\$(ga4 moved)\" ] && [ \"\$(ga4 jane)\" = G-E2EORIGINAL1 ]"
@@ -496,10 +496,10 @@ inside 'quire-server backups:restore-server --from-server=quire-server --yes 2>&
 check 'every site of the old server is restored, with its name and domains' "grep -Eq 'jane +restored' $logs/restore-server.log && inside \"curl -sk $resolve https://jane.test/\" | grep -q 'Jane before'"
 check 'with its application'\''s own tables' "[ \"\$(orders jane)\" = 2 ]"
 check 'with its update policy' "inside 'quire-server site:updates jane' | grep -q 'fix a known vulnerability'"
-check 'sending no email, as the summary says (SEC-0014)' "grep -Eq 'jane +restored.*sends email with nothing' $logs/restore-server.log && inside 'quire-server site:mail jane' | grep -q 'nothing'"
+check 'sending no email, as the summary says' "grep -Eq 'jane +restored.*sends email with nothing' $logs/restore-server.log && inside 'quire-server site:mail jane' | grep -q 'nothing'"
 check 'a server with no backups is refused' "inside 'quire-server backups:restore-server --from-server=no-such-server --yes 2>&1' | grep -q 'no backup of the server'"
 
-echo '== Backups that survive a stolen server.env (D-37): a bucket that keeps what is deleted, proved'
+echo '== Backups that survive a stolen server.env: a bucket that keeps what is deleted, proved'
 # S3 with versions and Object Lock (versitygw), and the AWS CLI to make its buckets as an owner would
 inside 'docker run -d --name locked-s3 --network quire-data --tmpfs /data --tmpfs /versions -e ROOT_ACCESS_KEY=e2e-key -e ROOT_SECRET_KEY=e2e-locked-secret versity/versitygw:v1.10.0@sha256:89cad13cc981986ee284cbafea4613f9533ce6fd5f37a2c96c4c4fb8adb3a316 posix --versioning-dir /versions /data >/dev/null'
 s3() { inside "docker run --rm --network quire-data -e AWS_ACCESS_KEY_ID=e2e-key -e AWS_SECRET_ACCESS_KEY=e2e-locked-secret -e AWS_DEFAULT_REGION=us-east-1 amazon/aws-cli:2.31.1@sha256:5006ff9131b0559e277a81ffdce20f90edd7fb2ecc82a3d8e3132939cda28288 --endpoint-url http://locked-s3:7070 $1"; }
@@ -589,7 +589,7 @@ check "the server starts on $major again" "pg 'SHOW server_version' | grep -q '^
 # As if the machine had stopped right after the switch: its record says "switched", the agent didn't
 # start, the site ran (it starts by itself) and wrote to the new major
 inside "sed -i 's/\"state\": \"done\"/\"state\": \"switched\"/' /srv/quire/backups/database/*/upgrade.json && docker stop quire-server-agent-1 >/dev/null"
-# Changed by hand, the record isn't the updater's own any more (HOST-13): nothing is taken from it
+# Changed by hand, the record isn't the updater's own any more: nothing is taken from it
 check 'a record the updater didn'\''t seal isn'\''t taken' "inside 'quire-server database:upgrade --recover 2>&1' | grep -q 'No upgrade was cut short'"
 # Sealed as the updater seals it: what a real cut-short upgrade leaves
 inside 'for record in /srv/quire/backups/database/*/upgrade.json; do printf "upgrade.json %s\n" "$(sha256sum "$record" | cut -d " " -f 1)" | openssl dgst -sha256 -hmac "$(cat /srv/quire/server/.updater-key)" -r | cut -d " " -f 1 > "${record%/upgrade.json}/.seal"; done && ls /srv/quire/backups/database/*/.seal >/dev/null'
@@ -638,7 +638,7 @@ check 'a domain with no site says so over HTTP, rather than redirecting' "[ \"\$
 check 'a forged Host header gets 421, not another container' "[ \"\$(inside \"curl -sk $resolve -o /dev/null -w '%{http_code}' -H 'Host: quire-database' https://jane.test/\")\" = 421 ]"
 check 'a Host other than the TLS name gets 421' "[ \"\$(inside \"curl -sk --resolve www.jane.test:443:127.0.0.1 -o /dev/null -w '%{http_code}' -H 'Host: jane.test' https://www.jane.test/\")\" = 421 ]"
 check 'an unknown domain gets no certificate' "! inside \"curl -sk $resolve -o /dev/null https://evil.test/\""
-# SEC-0010: the visit log holds no visitor's full address, not even one a request says it forwards for,
+# the visit log holds no visitor's full address, not even one a request says it forwards for,
 # and it has a set size whatever the machine's Docker defaults are
 inside "curl -sk $resolve -o /dev/null -H 'X-Forwarded-For: 203.0.113.77' -H 'Forwarded: for=203.0.113.77' https://jane.test/" || true
 front_log() { inside 'docker logs quire-server-front-1 2>&1'; }
@@ -682,7 +682,7 @@ echo "$caps" | sed 's/^/    /'
 check 'the site runs without capabilities (the web one: only to bind port 80), under Docker'\''s seccomp profile' "[ \"\$(echo \"\$caps\" | head -1)\" = '[ALL] [CAP_NET_BIND_SERVICE] [no-new-privileges=true seccomp=builtin]' ] && [ \"\$(echo \"\$caps\" | tail -1)\" = '[ALL] [] [no-new-privileges=true seccomp=builtin]' ]"
 check 'the site has no own PostgreSQL (the shared one)' "! inside 'docker ps --format \"{{.Names}}\"' | grep -q jane-database"
 check 'its role opens its database' "inside 'docker exec jane-php-1 php bin/console dbal:run-sql -q \"SELECT 1\"'"
-# Its database connections (D-39): 4 PHP threads, its role's limit and idle timeout, PostgreSQL sized
+# Its database connections: 4 PHP threads, its role's limit and idle timeout, PostgreSQL sized
 # for this machine's memory
 check 'its php runs 4 PHP threads (not 2 a CPU)' "inside 'docker logs jane-php-1 2>&1' | grep 'FrankenPHP started' | tail -1 | grep -q '\"worker_threads\":4,'"
 check 'its role: 16 connections, idle sessions end after 11 minutes' "[ \"\$(pg \"SELECT rolconnlimit FROM pg_roles WHERE rolname = 'site_jane'\")\" = 16 ] && pg \"SELECT array_to_string(rolconfig, ',') FROM pg_roles WHERE rolname = 'site_jane'\" | grep -q 'idle_session_timeout=11min'"
@@ -711,7 +711,7 @@ check 'a quiet site gives its PHP connections back (only the job worker keeps on
 pg "ALTER ROLE site_jane SET idle_session_timeout = '11min'" >/dev/null
 restart_jane_php
 check 'and it answers as before' "[ \"\$(inside \"curl -sk $resolve -o /dev/null -w '%{http_code}' https://jane.test/\")\" = 200 ]"
-# Memory running out (D-40): the server's own are the last the kernel stops; a new site isn't built
+# Memory running out: the server's own are the last the kernel stops; a new site isn't built
 # without room for it
 oom() { inside "cat /proc/\$(docker inspect --format '{{.State.Pid}}' $1)/oom_score_adj"; }
 backend=$(inside "pgrep -P \$(docker inspect --format '{{.State.Pid}}' quire-server-database-1) | head -1" || echo none)
@@ -835,7 +835,7 @@ inside 'docker exec jane-php-1 bin/console quire:extension:disable quire-analyti
 check 'nor while it runs what would go with it' "inside 'quire-server site:packages jane remove quire/analytics --yes 2>&1' | tr -s ' \\n' ' ' | grep -q 'runs quire/privacy' && [ -n \"\$(locked quire/analytics)\" ]"
 inside 'docker exec jane-php-1 bin/console quire:extension:disable quire-privacy --no-interaction' > /dev/null 2>&1 || true
 
-# G1, with Packagist's real releases: the record says quire/analytics is a third party's (as an
+# Third-party packages held, with Packagist's real releases: the record says quire/analytics is a third party's (as an
 # added acme/reviews would be), and the site runs its older 0.3.0. No update moves it, automatic or not.
 inside "sed -i 's/\"third-party\": false/\"third-party\": true/' /srv/quire/sites/jane/composer.json"
 # Its constraint widened, as an owner's "acme/reviews:^0.3" would be (site:packages added it as ^0.3.1),
@@ -1007,7 +1007,7 @@ check 'it is no longer served (421)' "[ \"\$(inside \"curl -sk $resolve -o /dev/
 check 'its containers are gone' "! inside 'docker ps -a --format \"{{.Names}}\"' | grep -q '^jane-'"
 check 'its database is gone' "pg \"SELECT count(*) FROM pg_database WHERE datname = 'site_jane'\" | grep -qx 0"
 
-echo '== A way back (M-19): a removed site brought back, a restore undone'
+echo '== A way back: a removed site brought back, a restore undone'
 inside 'quire-server site:restore-removed jane --yes 2>&1' | tee "$logs"/restore-removed.log | sed 's/^/    /'
 check 'a removed site comes back, with its data and its domains' "grep -q 'runs again' $logs/restore-removed.log && inside 'quire-server site:list' | grep -q 'jane .*running' && inside 'quire-server site:list' | grep -q www.jane.test && inside \"curl -sk $resolve https://jane.test/\" | grep -q Jane"
 final=$(inside 'ls /srv/quire/backups/jane/' | grep -m1 '^final-.*\.tar$')

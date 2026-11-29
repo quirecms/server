@@ -44,7 +44,7 @@ final readonly class SiteManager
 {
     private const string PHP = 'php';
 
-    /** A site restored as a new one sends no email (the default, SEC-0014) */
+    /** A site restored as a new one sends no email (the default) */
     public const string MAILER_NONE = 'none';
 
     /** … or with the mailer its backup had (a real move, or one of this server's own sites brought back) */
@@ -84,7 +84,7 @@ final readonly class SiteManager
 
     /**
      * A new site's skeleton as Quire released it, and its first lock, worked out in Composer's
-     * sandbox rather than in its image's build, so that it's checked before anything is built (D-38).
+     * sandbox rather than in its image's build, so that it's checked before anything is built.
      */
     private function vouch(string $directory, string $version, Operation $operation): void
     {
@@ -233,7 +233,7 @@ final readonly class SiteManager
      * settings written anew (its own database and password, a new secret); its database and stored
      * files restored from the backup. If anything fails, everything done is undone.
      *
-     * It sends no email unless asked (SEC-0014): a copy is usually a test or a rehearsal while the
+     * It sends no email unless asked: a copy is usually a test or a rehearsal while the
      * original still runs, and its database holds the original's users, whom it must not email
      * (password resets, notifications, scheduled mail) from any sender.
      *
@@ -894,7 +894,7 @@ final readonly class SiteManager
     }
 
     /**
-     * Brings back a removed site (M-19), as it was when it was removed: its folder from where removing
+     * Brings back a removed site, as it was when it was removed: its folder from where removing
      * it archived it (sites/.removed/<name>-<time>), its data from its final backup, its domains as it
      * had them (or those given). It gets settings of its own (its database, password and secret):
      * everyone signs in again. The archive stays where it is. A Git mode site comes from its

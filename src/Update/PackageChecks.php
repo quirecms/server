@@ -7,9 +7,9 @@ namespace Quire\Server\Update;
 /**
  * What a package whose code is new to a site (added, or at another version) may not be, read from the
  * lock Composer wrote: a Composer plugin (the site's build would run it); a stand-in for a package the
- * site has or for any of Quire's, by "replace" or "provide" (G2: it would pass for it, past D-38's
+ * site has or for any of Quire's, by "replace" or "provide" (it would pass for it, past the feed's
  * check by name, which is a check of what's in the lock); or, when it isn't Quire's, other than a
- * download over HTTPS naming its commit, which is what its code is known by (G3).
+ * download over HTTPS naming its commit, which is what its code is known by.
  */
 final class PackageChecks
 {
@@ -46,7 +46,7 @@ final class PackageChecks
             }
 
             if (str_starts_with($package, 'quire/')) {
-                continue; // Checked against Quire's signed release feed when the site is built (D-38)
+                continue; // Checked against Quire's signed release feed when the site is built
             }
 
             if (null === $details['dist']['url'] || 1 !== preg_match('#^https://#', $details['dist']['url'])) {
@@ -60,8 +60,8 @@ final class PackageChecks
     }
 
     /**
-     * A package held where it is (G1) that the new lock has as other code at its version: its release
-     * was re-published (a tag moved), and nobody has looked at that code (G3′).
+     * A package held where it is that the new lock has as other code at its version: its release
+     * was re-published (a tag moved), and nobody has looked at that code.
      *
      * @param array<string, string> $held Package => version
      *

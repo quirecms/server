@@ -1,5 +1,5 @@
 # shellcheck shell=sh
-# How many connections the server's PostgreSQL takes (QUIRE_SERVER_DATABASE_CONNECTIONS, D-39): sized
+# How many connections the server's PostgreSQL takes (QUIRE_SERVER_DATABASE_CONNECTIONS): sized
 # from this machine's memory, as many sites as it holds need them. Sourced by the "quire-server"
 # command and the installer, which keep server.env's value in step with the machine.
 #

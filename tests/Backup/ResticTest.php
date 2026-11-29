@@ -142,7 +142,7 @@ final class ResticTest extends TestCase
     }
 
     /**
-     * A key that only reads (SEC-0015): what restic reads, it reads without a lock, which it couldn't
+     * A key that only reads: what restic reads, it reads without a lock, which it couldn't
      * write; what would change the backups is refused before restic runs.
      */
     public function testWithAKeyThatOnlyReadsItReadsWithoutALockAndChangesNothing(): void

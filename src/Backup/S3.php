@@ -8,7 +8,7 @@ use Symfony\Contracts\HttpClient\Exception\ExceptionInterface;
 use Symfony\Contracts\HttpClient\HttpClientInterface;
 
 /**
- * The few S3 requests the server makes itself, beside restic's (D-37): to check the bucket keeps what's
+ * The few S3 requests the server makes itself, beside restic's: to check the bucket keeps what's
  * deleted, and to bring it back. Signed with AWS's Signature Version 4, path-style (every provider
  * takes it), on the repository's bucket and folder only.
  *

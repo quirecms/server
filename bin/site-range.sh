@@ -1,5 +1,5 @@
 # shellcheck shell=sh
-# Sites' addresses (QUIRE_SERVER_SITE_NETWORKS, D-34) against this machine's own routes. Sourced by
+# Sites' addresses (QUIRE_SERVER_SITE_NETWORKS) against this machine's own routes. Sourced by
 # the "quire-server" command (and the installer). Docker doesn't check an explicit subnet against the
 # host's routes: a VPN or a cloud network on the range, added after the install, would take the
 # traffic of sites with addresses in it, silently.

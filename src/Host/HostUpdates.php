@@ -8,7 +8,7 @@ use Quire\Server\Notify\Problem;
 use Quire\Server\Process\ProcessRunner;
 
 /**
- * Whether the machine under the sites gets its fixes (ARC-0061): a restart pending for a newer kernel,
+ * Whether the machine under the sites gets its fixes: a restart pending for a newer kernel,
  * Docker's packages below a floor known to be fixed or outside the majors this release is tested on,
  * and the machine's automatic updates having stopped. Sites share the machine's kernel and Docker, so
  * these are what holds them apart (SECURITY.md).
@@ -22,7 +22,7 @@ final readonly class HostUpdates
     /**
      * The oldest release of each branch without a known escape or high-severity flaw, per component,
      * from the advisories as of this release (2026-11-18). A branch older than every one listed has no
-     * fixes any more. Raised by a release when an advisory comes (later from the signed feed, ADR-0003).
+     * fixes any more. Raised by a release when an advisory comes (later from the signed feed).
      *
      * - runc: CVE-2025-31133, CVE-2025-52565, CVE-2025-52881 (container escapes, 2025-11-05): 1.2.8,
      *   1.3.3, 1.4.0.

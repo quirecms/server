@@ -13,7 +13,7 @@ use Symfony\Component\Console\Input\ArrayInput;
 use Symfony\Component\Console\Output\BufferedOutput;
 
 /**
- * How an owner reads a command's failure (M-20): a plain message, never an exception's chain or the
+ * How an owner reads a command's failure: a plain message, never an exception's chain or the
  * console logger's "[critical]" line; what the server didn't expect goes to the agent's log.
  */
 final class ApplicationTest extends TestCase

@@ -184,7 +184,7 @@ final class SiteManagerTest extends RegistryTestCase
         self::assertMatchesRegularExpression("/^APP_SECRET='[0-9a-f]{64}'\$/m", $env);
         $override = (string) file_get_contents($this->paths->site($this->name).'/compose.server.yaml');
         self::assertStringContainsString('${QUIRE_DATABASE_PASSWORD}', $override, 'It names the variable…');
-        // On its own link (D-34): the front door finds it there by its domains, PostgreSQL is there,
+        // On its own link: the front door finds it there by its domains, PostgreSQL is there,
         // and the front door's address is the only proxy it trusts
         /** @var array{services: array{php: array{networks: mixed, environment: array<string, mixed>}, worker: array{networks: mixed}}, networks: array<string, mixed>} $written */
         $written = Yaml::parse($override, Yaml::PARSE_CUSTOM_TAGS);
@@ -196,7 +196,7 @@ final class SiteManagerTest extends RegistryTestCase
             'link' => ['external' => true],
             'own' => ['ipam' => ['config' => [['subnet' => '10.72.0.32/27']]]],
             'proxies' => '10.72.0.2',
-            // 4 PHP threads, not FrankenPHP's 2 a CPU (D-39)
+            // 4 PHP threads, not FrankenPHP's 2 a CPU
             'threads' => 'num 4',
         ], [
             'php' => $written['services']['php']['networks'] ?? null,
@@ -483,7 +483,7 @@ final class SiteManagerTest extends RegistryTestCase
         self::assertStringNotContainsString('elsewhere', $env);
         // Its owner's own settings, as they were
         self::assertStringContainsString("QUIRE_STORAGE_BUCKET='jane-files'", $env);
-        // No email at all, written as such (SEC-0014): a copy mustn't email the original's users, from any sender
+        // No email at all, written as such: a copy mustn't email the original's users, from any sender
         self::assertStringContainsString("MAILER_DSN='null://null'", $env);
         self::assertStringNotContainsString('mail.example.com', $env);
         self::assertStringNotContainsString('smtp://mailer:25', $env, 'Not this server\'s either, though it has one.');

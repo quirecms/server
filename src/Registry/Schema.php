@@ -203,7 +203,7 @@ final class Schema
     }
 
     /**
-     * Each site's addresses (D-34): a /26 of the server's range, which PostgreSQL itself keeps from
+     * Each site's addresses: a /26 of the server's range, which PostgreSQL itself keeps from
      * overlapping another site's. A removed site's row goes, and its addresses with it.
      *
      * @return list<string>
@@ -225,7 +225,7 @@ final class Schema
     }
 
     /**
-     * What needs the owner (D-35): problems the agent found, until they're over and the owner was told.
+     * What needs the owner: problems the agent found, until they're over and the owner was told.
      * One row per problem; the operations' record keeps the history.
      *
      * @return list<string>
@@ -253,7 +253,7 @@ final class Schema
     }
 
     /**
-     * The backups off the server this server made (D-36), by restic's snapshot ID (a hash of all
+     * The backups off the server this server made, by restic's snapshot ID (a hash of all
      * their content) and the repository they're in (backups moved to another bucket aren't missing): a restore takes only one of these, or one another server it trusts signed. And
      * the public keys of other servers it trusts.
      *
@@ -288,7 +288,7 @@ final class Schema
     }
 
     /**
-     * What the nightly checks found (D-37): whether the bucket keeps what's deleted, whether the
+     * What the nightly checks found: whether the bucket keeps what's deleted, whether the
      * backups this server made are all still there. The watch tells the owner of those that fail.
      *
      * @return list<string>
@@ -311,7 +311,7 @@ final class Schema
     }
 
     /**
-     * This server's own key for its backups (D-36), its public half: what it signs with, so a key that
+     * This server's own key for its backups, its public half: what it signs with, so a key that
      * went missing is told and never silently made anew (other servers trust that one).
      *
      * @return list<string>

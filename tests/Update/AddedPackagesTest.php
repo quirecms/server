@@ -8,7 +8,7 @@ use PHPUnit\Framework\TestCase;
 use Quire\Server\Update\AddedPackages;
 
 /**
- * The record of what an owner added (in the site's composer.json), and what it holds in updates (G1).
+ * The record of what an owner added (in the site's composer.json), and what it holds in updates.
  */
 final class AddedPackagesTest extends TestCase
 {

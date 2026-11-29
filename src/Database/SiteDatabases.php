@@ -19,14 +19,14 @@ final readonly class SiteDatabases
 {
     /**
      * Connections a site may hold at once: its PHP threads (SiteFiles::PHP_THREADS), its job worker and
-     * console commands, with room to spare. A runaway site takes no more from its neighbours (D-39).
+     * console commands, with room to spare. A runaway site takes no more from its neighbours.
      */
     public const int CONNECTIONS = 16;
 
     /**
      * A site's defaults: a runaway query or a forgotten transaction ends by itself; its temporary files
-     * are capped. A session idle for 11 minutes ends too, so a quiet site gives its connections back
-     * (D-39): longer than the 10 minutes after which Symfony's own reset (doctrine-bundle's
+     * are capped. A session idle for 11 minutes ends too, so a quiet site gives its connections back:
+     * longer than the 10 minutes after which Symfony's own reset (doctrine-bundle's
      * idle_connection_ttl, 600 s from the connection) closes it at the next request, so a site never
      * finds its connection ended under it.
      */
@@ -131,7 +131,7 @@ final readonly class SiteDatabases
                 $this->limit($role);
             }
         }
-        // What other sites do isn't a site's to read (ISO-13): every database's and session's
+        // What other sites do isn't a site's to read: every database's and session's
         // statistics, cluster-wide, from any database. Revoked in each, and in template1 for those to come.
         foreach (['template1', ...$this->admin->fetchFirstColumn("SELECT datname FROM pg_database WHERE datname LIKE 'site\\_%'")] as $database) {
             if (\is_string($database)) {

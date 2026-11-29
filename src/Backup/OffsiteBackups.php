@@ -30,7 +30,7 @@ use Symfony\Component\Filesystem\Filesystem;
  * that fails doesn't stop the others; the night's operation says which.
  *
  * Each snapshot made is recorded in the registry, and the list of those kept is backed up after them,
- * signed with the server's own key (D-36). A restore takes only a snapshot this server made, or one
+ * signed with the server's own key. A restore takes only a snapshot this server made, or one
  * the list of a server it trusts vouches for: anyone with the repository's password can write
  * snapshots, but not sign them.
  *
@@ -90,7 +90,7 @@ final readonly class OffsiteBackups
     }
 
     /**
-     * Whether its key only reads: it restores and lists backups, and makes none (SEC-0015).
+     * Whether its key only reads: it restores and lists backups, and makes none.
      */
     public function restoresOnly(): bool
     {

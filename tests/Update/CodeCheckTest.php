@@ -16,7 +16,7 @@ use Quire\Server\Update\ReleaseCheck;
 use Symfony\Component\Filesystem\Filesystem;
 
 /**
- * A site's code against Quire's signed feed (D-38): its lock's quire/* packages at the commits the
+ * A site's code against Quire's signed feed: its lock's quire/* packages at the commits the
  * feed names, from GitHub's repositories of them, and a skeleton with exactly the feed's files. The
  * feed comes as Quire Server gets it (GitHub, its signature checked), scripted.
  */

@@ -98,7 +98,7 @@ final class EnvFileTest extends TestCase
      */
     public static function readOtherwiseByCompose(): iterable
     {
-        // The audit's differential (FUZZ-11): Compose's own reader takes these otherwise
+        // A differential test: Compose's own reader takes these otherwise
         yield 'a variable Compose expands' => ["COMPOSE_FILE=\${A:-compose.yaml}\n"];
         yield 'one expanded in double quotes' => ["COMPOSE_FILE=\"\$HOME/compose.yaml\"\n"];
         yield 'YAML-style' => ["COMPOSE_FILE: compose.yaml\n"];
@@ -116,7 +116,7 @@ final class EnvFileTest extends TestCase
 
     public function testDoubleQuotedValuesAndWhatFollowsThem(): void
     {
-        // STATIC-08: the escapes, and text after the closing quote
+        // The escapes, and text after the closing quote
         self::assertSame("a\nb\tc\\d\"e", EnvFile::parse("X=\"a\\nb\\tc\\\\d\\\"e\" ignored\n")->get('X'));
         self::assertSame('a', EnvFile::parse("X=\"a\" b\n")->get('X'), 'Nothing after the closing quote.');
         self::assertSame('unterminated', EnvFile::parse("X=\"unterminated\n")->get('X'));

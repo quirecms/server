@@ -13,7 +13,7 @@ use Quire\Server\Registry\Schema;
 use Quire\Server\Site\ServerPaths;
 
 /**
- * What needs the owner now (D-35), found from what the server already records and keeps, rather than
+ * What needs the owner now, found from what the server already records and keeps, rather than
  * by each job: every job records its operation, so a failure the owner didn't see (the agent's own,
  * at night) is the latest operation of its kind having failed; a later one that succeeds, whoever ran
  * it, ends it. Also: nightly backups that stopped running, certificates that don't come or aren't

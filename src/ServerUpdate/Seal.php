@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace Quire\Server\ServerUpdate;
 
 /**
- * What the updater saves for itself in a folder the agent can write too (HOST-13: its backups in
+ * What the updater saves for itself in a folder the agent can write too (its backups in
  * /srv/quire/backups/server, a PostgreSQL upgrade's record in /srv/quire/backups/database), sealed
  * with a key only the updater reads (/srv/quire/server, which the agent doesn't mount): an HMAC of each
  * file's hash. The updater holds Docker's socket; without the seal, an agent taken over could plant a

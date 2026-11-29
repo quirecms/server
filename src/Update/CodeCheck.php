@@ -9,7 +9,7 @@ use Quire\Server\Release\FeedNotTrusted;
 use Quire\Server\Release\QuireFeed;
 
 /**
- * That the code a site is built with is the code Quire released (D-38), as its signed feed says:
+ * That the code a site is built with is the code Quire released, as its signed feed says:
  *
  *   - each quire/* package of its lock names the commit the feed gives for its version, and comes
  *     from GitHub's repository of that package (Composer doesn't check a download against the

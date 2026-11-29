@@ -19,7 +19,7 @@ use Symfony\Component\Console\Tester\CommandTester;
 use Symfony\Component\Filesystem\Filesystem;
 
 /**
- * An owner reads and changes server.env without root's editor (OWNER-12): secrets are never shown,
+ * An owner reads and changes server.env without root's editor: secrets are never shown,
  * never taken from the command line, never logged; a change the server can't start with is undone.
  */
 final class SettingsCommandsTest extends RegistryTestCase

@@ -42,7 +42,7 @@ final readonly class EnvFile
 
     /**
      * A variable the server acts on, and Compose reads too (COMPOSE_FILE, COMPOSE_PROJECT_NAME,
-     * SERVER_NAME): only when its line is written so that both read the same value (FUZZ-11). Compose
+     * SERVER_NAME): only when its line is written so that both read the same value. Compose
      * expands "$NAME" and "${NAME:-…}", reads "NAME: value" and quotes over several lines; this reader
      * doesn't. Null when it isn't set.
      *

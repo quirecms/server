@@ -21,7 +21,7 @@ use Quire\Server\Update\SitePackages;
 use Symfony\Component\Filesystem\Filesystem;
 
 /**
- * Adding, moving and removing a managed site's packages (Gap B), with Composer scripted: what each
+ * Adding, moving and removing a managed site's packages, with Composer scripted: what each
  * check refuses, on a copy of the site's composer files, never the site's own.
  */
 final class SitePackagesTest extends RegistryTestCase
@@ -179,9 +179,9 @@ final class SitePackagesTest extends RegistryTestCase
 
         self::assertTrue($plan->thirdParty);
         $reviews = $plan->arrived[0];
-        // G3: shown with the commit its download names, which is what anchors it
+        // Shown with the commit its download names, which is what anchors it
         self::assertSame(['acme/reviews', '1.2.0', 'quire-extension', false, 'https://github.com/acme/reviews.git', 'https://api.github.com/repos/acme/reviews/zipball/'.LockTest::commit('acme/reviews', '1.2.0'), LockTest::commit('acme/reviews', '1.2.0'), null], array_values($reviews));
-        // G1: from now on, held in every update
+        // From now on, held in every update
         self::assertSame(['acme/reviews' => '1.2.0', 'acme/reviews-core' => '1.0.4'], $plan->plan->held);
         $json = json_decode($plan->plan->composerJson, true);
         self::assertIsArray($json);
@@ -317,7 +317,7 @@ final class SitePackagesTest extends RegistryTestCase
     }
 
     /**
-     * G2 (nothing stands in for a package the site has or for Quire's), no plugins, G3.
+     * Nothing stands in for a package the site has or for Quire's, no plugins, and a download names its commit.
      *
      * @param array<string, mixed> $arrival
      */
@@ -340,7 +340,7 @@ final class SitePackagesTest extends RegistryTestCase
 
     public function testQuiresOwnAreCheckedWhenTheSiteIsBuilt(): void
     {
-        // D-38 checks quire/* against the signed release feed at the build: no download check here.
+        // quire/* is checked against the signed release feed at the build: no download check here.
         $analytics = $this->analytics();
         $analytics['dist'] = ['type' => 'zip', 'url' => 'https://api.github.com/repos/quirecms/analytics/zipball/x'];
         $this->resolved = [...$this->site(), $analytics, $this->privacy()];
@@ -383,7 +383,7 @@ final class SitePackagesTest extends RegistryTestCase
 
     public function testThePlanHoldsForTheFilesItWasMadeFrom(): void
     {
-        // G4: a change to the site's files while it's worked out (another update applied meanwhile)
+        // A change to the site's files while it's worked out (another update applied meanwhile)
         $this->resolved = [...$this->site(), ...$this->reviews()];
         $site = $this->paths->site($this->name);
         $before = \Quire\Server\Update\UpdatePlanner::siteFiles($site);
@@ -546,7 +546,7 @@ final class SitePackagesTest extends RegistryTestCase
             ['package' => 'acme/reviews-core', 'from' => '1.0.4', 'to' => '1.1.0'],
             ['package' => 'acme/stars', 'from' => null, 'to' => '1.0.0'],
         ], $plan->plan->packages, 'It, and what only it needs, move; what it newly needs is shown and checked.');
-        self::assertSame(['acme/reviews', 'acme/reviews-core', 'acme/stars'], array_column($plan->arrived, 'package'), 'Every package whose code is new is shown and checked, the moved ones too (G2′).');
+        self::assertSame(['acme/reviews', 'acme/reviews-core', 'acme/stars'], array_column($plan->arrived, 'package'), 'Every package whose code is new is shown and checked, the moved ones too.');
         self::assertSame([['1.2.0', LockTest::commit('acme/reviews', '1.3.0')], ['1.0.4', LockTest::commit('acme/reviews-core', '1.1.0')], [null, LockTest::commit('acme/stars', '1.0.0')]], array_map(static fn (array $arrival): array => [$arrival['from'], $arrival['reference']], $plan->arrived));
         self::assertSame(['update', 'acme/reviews', '--with-dependencies'], \array_slice($this->command('composer update'), 1, 3));
         self::assertNotContains('composer require', $this->runner->keys(), 'Within its constraint.');
@@ -565,7 +565,7 @@ final class SitePackagesTest extends RegistryTestCase
     }
 
     /**
-     * G2′: the checks hold for what moves, not only for what arrives.
+     * The checks hold for what moves, not only for what arrives.
      *
      * @param array<string, mixed> $moved
      */
@@ -584,7 +584,7 @@ final class SitePackagesTest extends RegistryTestCase
 
     public function testAddingMovesNoReleaseUnderItsVersion(): void
     {
-        // G3′: Composer took the site's symfony/yaml v8.1.0 as other code (its tag was moved)
+        // Composer took the site's symfony/yaml v8.1.0 as other code (its tag was moved)
         $site = $this->site();
         $site[3] = LockTest::package('symfony/yaml', 'v8.1.0', commit: str_repeat('e', 40));
         $this->resolved = [...$site, ...$this->reviews()];

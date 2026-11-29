@@ -113,7 +113,7 @@ final class UpdatePlannerTest extends TestCase
 
     public function testThirdPartyPackagesDontMoveInAnUpdate(): void
     {
-        // G1: added with "site:packages … --third-party", held in every update, automatic or not
+        // Added with "site:packages … --third-party", held in every update, automatic or not
         $site = $this->paths->site($this->name);
         new Filesystem()->dumpFile($site.'/composer.json', (string) json_encode([
             'require' => ['php' => '>=8.5', 'acme/reviews' => '^1.2', 'quire/core' => '^0.1', 'symfony/yaml' => '8.1.*'],
@@ -141,7 +141,7 @@ final class UpdatePlannerTest extends TestCase
 
     public function testAHeldReleaseRepublishedStopsTheUpdate(): void
     {
-        // G3′: --with holds its version, not its code; a moved tag gives other code at that version.
+        // --with holds its version, not its code; a moved tag gives other code at that version.
         $site = $this->paths->site($this->name);
         new Filesystem()->dumpFile($site.'/composer.json', (string) json_encode([
             'require' => ['acme/reviews' => '^1.2', 'quire/core' => '^0.1'],

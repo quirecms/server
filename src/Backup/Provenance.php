@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace Quire\Server\Backup;
 
 /**
- * Which snapshots a server made (D-36), signed with its key: the list of those it keeps, by restic's
+ * Which snapshots a server made, signed with its key: the list of those it keeps, by restic's
  * snapshot ID. A snapshot's ID is a hash of all it holds (restic checks every piece against it when it
  * restores), so a signed ID vouches for every file in it. Backed up after each night's backups, in a
  * snapshot of its own: another machine restoring this server's backups reads the newest, and checks

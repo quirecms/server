@@ -1,5 +1,5 @@
 #!/bin/sh
-# gate/host-updates.sh on a throwaway Ubuntu 26.04 (ARC-0061): what it writes, byte for byte, and
+# gate/host-updates.sh on a throwaway Ubuntu 26.04: what it writes, byte for byte, and
 # that it writes nothing else. Each case runs the script in a fresh container, where dpkg-query
 # answers with the case's Docker versions, then lists every path on the machine changed since the run
 # started and compares it with the files the script may write. Run by CI (Shell scripts); needs Docker.

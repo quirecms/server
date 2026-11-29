@@ -239,7 +239,7 @@ final class ServerUpdaterTest extends RegistryTestCase
         self::assertSame('command: 0.2.0', file_get_contents($this->server.'/bin/quire-server'));
         self::assertFileDoesNotExist($this->server.'/only-in-0.1.1.txt', 'The old release\'s files are gone.');
         self::assertFileExists($this->server.'/only-in-0.2.0.txt');
-        // What install.sh checks when it's run again: the files as this update left them (SUPPLY-08)
+        // What install.sh checks when it's run again: the files as this update left them
         self::assertStringContainsString(hash('sha256', self::COMPOSE_020).'  ./compose.yaml', (string) file_get_contents($this->server.'/.installed-files'));
         self::assertStringNotContainsString('server.env', (string) file_get_contents($this->server.'/.installed-files'), 'The machine\'s own files aren\'t the release\'s.');
 
@@ -383,7 +383,7 @@ final class ServerUpdaterTest extends RegistryTestCase
         $archives = glob($this->root.'/backups/server/*/files.tar');
         self::assertNotEmpty($archives);
         $listed = (string) shell_exec('tar -tf '.escapeshellarg($archives[0]));
-        self::assertStringNotContainsString('signing/', $listed, 'Nor is it in the update\'s backup: it\'s in none of its backups (D-36).');
+        self::assertStringNotContainsString('signing/', $listed, 'Nor is it in the update\'s backup: it\'s in none of its backups.');
         self::assertStringNotContainsString(ServerFolder::UPDATE_PREFIX, $listed);
         self::assertStringNotContainsString('signing/', (string) file_get_contents($this->root.'/server/'.ServerFolder::MANIFEST));
     }
@@ -528,7 +528,7 @@ final class ServerUpdaterTest extends RegistryTestCase
 
     public function testUndoingToBefore06TurnsOffTheUpdatesOfSitesWithThirdPartyPackages(): void
     {
-        // L1: a release before 0.6 doesn't hold them where they are (G1), and would move them by night.
+        // A release before 0.6 doesn't hold them where they are, and would move them by night.
         $registry = new SiteRegistry($this->connection, $this->schema);
         $policies = new UpdatePolicies($this->connection, $this->schema);
 

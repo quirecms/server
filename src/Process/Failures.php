@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace Quire\Server\Process;
 
 /**
- * What a tool's failure means, in a plain sentence, and what to do (M-20): from its whole output, for
+ * What a tool's failure means, in a plain sentence, and what to do: from its whole output, for
  * the failures an owner meets (a full disk, a host that can't be reached, a bucket that refuses its
  * keys, the backups' password, a deploy key refused, Composer that can't resolve, a build step that
  * failed). The tool's own words stay in the operation's log; the owner reads these.

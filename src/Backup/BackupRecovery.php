@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace Quire\Server\Backup;
 
 /**
- * Brings back the repository as it was at a time (D-37), from the versions a protected bucket keeps:
+ * Brings back the repository as it was at a time, from the versions a protected bucket keeps:
  * each object deleted or changed since is made current again from its version of then (a copy, so a
  * key that can't delete versions does it). Objects made since are left (backups made after it). It
  * needs the bucket's versions listed, which the server's own key may not be allowed to.

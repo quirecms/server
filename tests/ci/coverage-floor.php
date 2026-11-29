@@ -3,7 +3,7 @@
 declare(strict_types=1);
 
 /*
- * The tests' coverage may not fall below these (STATIC-10): in all, and in each part that keeps
+ * The tests' coverage may not fall below these: in all, and in each part that keeps
  * sites apart or keeps the server whole. Raise a floor as its coverage grows; lowering one is a
  * decision a review sees. (Commands are tested end to end, tests/e2e, not here.)
  *

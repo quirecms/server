@@ -17,7 +17,7 @@ final readonly class Restic
 {
     public const string SNAPSHOT = '/^(?:latest|[0-9a-f]{8,64})\z/';
 
-    /** What restic does with a key that only reads, without a lock (SEC-0015) */
+    /** What restic does with a key that only reads, without a lock */
     private const array READS = ['cat', 'snapshots', 'restore', 'ls', 'dump'];
 
     public function __construct(

@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-// Run inside a site's container (D-34): what it reaches of other sites and of the server.
+// Run inside a site's container: what it reaches of other sites and of the server.
 //
 //   php try-links.php tcp <host:port>...                  one line each: "<host:port> reached" or "not reached"
 //   php try-links.php login <database> <user> <password>  "in", "refused" (pg_hba.conf), or what else failed

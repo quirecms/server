@@ -33,7 +33,7 @@ final readonly class SiteFiles
     /**
      * A site that sends no email: written as such, not left out. Symfony takes a real environment
      * variable over the site's own .env files, so a MAILER_DSN left out is the one its code ships (a
-     * Git mode site's, a backup's), which may be the original's (SEC-0014).
+     * Git mode site's, a backup's), which may be the original's.
      */
     public const string NO_MAIL = 'null://null';
 
@@ -167,10 +167,10 @@ final readonly class SiteFiles
                 'SERVER_NAME' => implode(', ', array_map(static fn (string $host): string => 'http://'.$host, $hosts)).', php:80',
                 'DEFAULT_URI' => 'https://'.$primary,
                 // The front door's address on the site's link, and nothing else: a proxy anywhere else
-                // could claim any client address (M-08)
+                // could claim any client address
                 'SYMFONY_TRUSTED_PROXIES' => $subnets->frontDoor(),
                 // Its PHP threads, said rather than FrankenPHP's default (2 a CPU): each holds a
-                // database connection and a booted Symfony, which would grow with the machine (D-39)
+                // database connection and a booted Symfony, which would grow with the machine
                 'FRANKENPHP_WORKER_CONFIG' => 'num '.self::PHP_THREADS,
             ],
             'labels' => ['com.quirecms.site' => 'true', 'com.quirecms.server.site' => $site->value],

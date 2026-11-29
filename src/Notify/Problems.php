@@ -8,7 +8,7 @@ use Doctrine\DBAL\Connection;
 use Quire\Server\Registry\Schema;
 
 /**
- * The problems that need the owner (D-35), as the registry keeps them: from when each started, whether
+ * The problems that need the owner, as the registry keeps them: from when each started, whether
  * the owner was told, and when it was over. A problem is told once when it starts, again each week
  * while it lasts, and once when it's over; then it's forgotten (the operations' record keeps the
  * history).

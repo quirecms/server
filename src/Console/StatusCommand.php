@@ -168,7 +168,7 @@ final readonly class StatusCommand
         }
 
         if ($this->backups->readOnly) {
-            // Not a problem told every night: what a machine that restores another's backups needs (SEC-0015)
+            // Not a problem told every night: what a machine that restores another's backups needs
             $io->writeln(BackupsSetupCommand::RESTORES_ONLY);
 
             return;

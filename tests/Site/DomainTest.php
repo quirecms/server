@@ -44,7 +44,6 @@ final class DomainTest extends TestCase
     public static function invalid(): iterable
     {
         yield 'empty' => [''];
-        // The audit's (FUZZ-09, ISO-11)
         yield 'punycode that isn\'t' => ['xn--zz.example'];
         yield 'a reserved "--" label' => ['ab--cd.example'];
         yield 'an address to some parsers' => ['0x7f.0x0.0x0.0x1'];

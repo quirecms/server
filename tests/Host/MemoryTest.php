@@ -10,7 +10,7 @@ use Symfony\Component\Filesystem\Filesystem;
 use Symfony\Component\Yaml\Yaml;
 
 /**
- * The machine's memory (D-40): a new site isn't built without room for it, and the server's own
+ * The machine's memory: a new site isn't built without room for it, and the server's own
  * containers are the last the kernel stops when memory runs out.
  */
 final class MemoryTest extends TestCase

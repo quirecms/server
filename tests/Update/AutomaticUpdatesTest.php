@@ -44,7 +44,7 @@ final class AutomaticUpdatesTest extends TestCase
         yield 'a new Quire this server can\'t run' => [$quire, UpdatePolicies::ALL, ['vouched' => false, 'blocked' => ['Quire 0.1.2 keeps server contract 2.'], 'notes' => [], 'security' => []], 'server contract 2'];
         yield 'a site not in the registry' => [$plain, UpdatePolicies::ALL, null, 'isn\'t in the registry'];
         $held = self::plan(['symfony/console' => ['v8.1.0', 'v8.1.1']], before: ['acme/reviews' => self::VULNERABLE['symfony/yaml']], after: ['acme/reviews' => self::VULNERABLE['symfony/yaml']], held: ['acme/reviews' => '1.2.0']);
-        yield 'security: the vulnerable package is held (G1)' => [$held, UpdatePolicies::SECURITY, self::VOUCHED, '"site:packages jane update <package> --third-party"'];
+        yield 'security: the vulnerable package is held' => [$held, UpdatePolicies::SECURITY, self::VOUCHED, '"site:packages jane update <package> --third-party"'];
     }
 
     /**

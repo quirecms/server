@@ -11,7 +11,7 @@ use Quire\Server\Network\SiteSubnets;
 use Quire\Server\Site\SiteName;
 
 /**
- * Which addresses each site has (D-34), kept in the registry so a site keeps them across restarts and
+ * Which addresses each site has, kept in the registry so a site keeps them across restarts and
  * restores. A site gets the first /26 of the range that no other site has and no Docker network on the
  * machine overlaps; PostgreSQL refuses two sites' that overlap, whatever runs at once.
  */
