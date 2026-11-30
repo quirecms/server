@@ -35,7 +35,7 @@
         "symfony/framework-bundle": "8.1.*",
         "symfony/http-client": "8.1.*",
         "symfony/mailer": "8.1.*",
-        "symfony/process": "8.1.*",
+        "symfony/process": "8.2.*",
         "symfony/runtime": "8.1.*",
         "symfony/yaml": "8.1.*"
     },
