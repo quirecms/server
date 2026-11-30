@@ -37,7 +37,7 @@ use Symfony\Component\Console\Style\SymfonyStyle;
         missing from (after they were made again), the front door's list of domains is made to
         match the sites that run, new commits of Git mode sites that poll are deployed, the nightly
         backups off the server are made when due, sites due for their nightly automatic updates get them, problems that need the owner are found and
-        told (D-35: "quire-server status"), and a heartbeat file says the agent is alive (for
+        told ("quire-server status"), and a heartbeat file says the agent is alive (for
         Docker's health check; also at each step of a long deploy or update).
         HELP)]
 final class AgentCommand
@@ -331,7 +331,7 @@ final class AgentCommand
     }
 
     /**
-     * What needs the owner (D-35), found and told: what this round's jobs left included.
+     * What needs the owner, found and told: what this round's jobs left included.
      */
     private function notify(SymfonyStyle $io): void
     {

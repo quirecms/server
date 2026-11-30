@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace Quire\Server\Process;
 
 /**
- * A program the server ran took longer than its time limit, and was stopped (M-20): said as such, not
+ * A program the server ran took longer than its time limit, and was stopped: said as such, not
  * as its whole command line.
  */
 final class ProcessTimedOut extends \RuntimeException

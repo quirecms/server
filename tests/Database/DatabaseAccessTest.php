@@ -116,7 +116,7 @@ final class DatabaseAccessTest extends RegistryTestCase
 
     public function testASiteNotOnALinkYetLogsInFromTheServersNetworkAsBefore(): void
     {
-        // A site from before D-34, not moved to a link yet: never cut off
+        // A site from before 0.4.0, not moved to a link yet: never cut off
         $this->site('jane', Site::SHARED_DATABASE);
 
         $this->access->sites();

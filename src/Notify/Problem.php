@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace Quire\Server\Notify;
 
 /**
- * Something that needs the owner (D-35), as the agent finds it: a key that names it for as long as it
+ * Something that needs the owner, as the agent finds it: a key that names it for as long as it
  * lasts ("operation:site.update:jane", "certificate:jane.example", "disk"), what's wrong and what to do,
  * in plain sentences without secrets: they're sent by email and to a webhook.
  */

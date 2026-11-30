@@ -26,7 +26,7 @@ final readonly class Compose
         private RuntimeBuilds $builds,
         private Gate $gate,
         private Builders $builders,
-        /** The code it builds against Quire's signed feed (D-38) */
+        /** The code it builds against Quire's signed feed */
         private ?\Quire\Server\Update\CodeCheck $code = null,
         /** How long a build waits before trying again, after a download failed on the way */
         private float $retrySeconds = 30.0,
@@ -175,7 +175,7 @@ final readonly class Compose
     public function up(SiteProject $project, ?\Closure $output = null, array $services = []): void
     {
         $this->check($project);
-        // Its own network moves to its addresses (a site of a release before D-34, or adopted): Compose
+        // Its own network moves to its addresses (a site of a release before 0.4.0, or adopted): Compose
         // makes the network again, but reconnects the containers it doesn't make again without their
         // service's name (Compose 5.6), so "database" wouldn't resolve. All are made again.
         // And containers made before the gate wrote what Docker would otherwise decide (YorvoGate 0.3:

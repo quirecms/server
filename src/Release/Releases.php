@@ -112,7 +112,7 @@ final readonly class Releases
             }
         }
 
-        // Only plain files and folders (MAINT-11): a link "x -> /etc" then "x/…" would write outside it
+        // Only plain files and folders: a link "x -> /etc" then "x/…" would write outside it
         $types = $this->runner->run(['tar', '-tvzf', $archive], timeout: 120)->orFail('Reading the release\'s archive');
 
         foreach (explode("\n", trim($types->output)) as $entry) {

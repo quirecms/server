@@ -115,7 +115,7 @@ final readonly class DatabaseContainers
 
     /**
      * "docker ps" filters for every network PostgreSQL is on (Docker takes them as "any of"): the
-     * server's, and each link of a site that uses it (D-34). Not running: the server's network only.
+     * server's, and each link of a site that uses it. Not running: the server's network only.
      *
      * @return list<string>
      */

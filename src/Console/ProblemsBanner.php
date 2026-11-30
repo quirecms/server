@@ -12,7 +12,7 @@ use Symfony\Component\Console\Output\OutputInterface;
 use Symfony\Component\EventDispatcher\Attribute\AsEventListener;
 
 /**
- * One line after the owner's own commands when problems need them (D-35): whatever they came to do,
+ * One line after the owner's own commands when problems need them: whatever they came to do,
  * they see it. Not after the agent's own runs, scripts' quiet ones, or "status" itself.
  */
 #[AsEventListener(event: ConsoleEvents::TERMINATE)]

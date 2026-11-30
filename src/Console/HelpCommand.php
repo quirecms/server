@@ -10,7 +10,7 @@ use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Style\SymfonyStyle;
 
 /**
- * "quire-server help" (OWNER-11, NOVICE-06): the commands as an owner types them, by what they're
+ * "quire-server help": the commands as an owner types them, by what they're
  * for, with the server's own (up, down, logs, ps) that the "quire-server" command runs itself; not
  * Symfony's listing, its version, its options or the agent's internal commands.
  */

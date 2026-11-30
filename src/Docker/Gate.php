@@ -303,7 +303,7 @@ final readonly class Gate
      *   - on the server's shared networks, only the aliases Compose gives its containers there (the
      *     service's name and the container's) and those the policy allows (its domains');
      *   - its BuildKit builder, which it may only reach to build (Builders);
-     *   - its addresses (D-34): each network it creates names a subnet inside its project's /27.
+     *   - its addresses: each network it creates names a subnet inside its project's /27.
      *
      * @return array<string, mixed>
      */

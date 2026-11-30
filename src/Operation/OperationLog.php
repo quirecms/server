@@ -49,7 +49,7 @@ final readonly class OperationLog
         $operation = new Operation($id, $action, $site, $this->append(...), $this->finish(...));
 
         // Every operation is scrubbed of the agent's own secrets, and an operation on a site of the
-        // site's: whatever a program prints (ISO-10, MAINT-09), not only what its caller thought of
+        // site's: whatever a program prints, not only what its caller thought of
         foreach ($this->secrets($site) as $secret) {
             $operation->secret($secret);
         }

@@ -9,7 +9,7 @@ use Quire\Server\ServerUpdate\ServerBackup;
 use Symfony\Component\Filesystem\Filesystem;
 
 /**
- * The updater's own records, in a folder the agent can write too (HOST-13): only those it sealed are
+ * The updater's own records, in a folder the agent can write too: only those it sealed are
  * taken, once it has sealed any.
  */
 final class SealTest extends TestCase

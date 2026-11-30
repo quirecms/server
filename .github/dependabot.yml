@@ -1,6 +1,6 @@
 # New versions of what Quire Server is built from, proposed as pull requests: GitHub Actions (pinned by
 # commit), Docker images (pinned by digest: the Dockerfile's and compose.yaml's), and Composer packages.
-# Their titles start with "chore:", so dependency updates can be told apart in main's history (ADR-0010).
+# Their titles start with "chore:", so dependency updates can be told apart in main's history.
 version: 2
 updates:
   - package-ecosystem: github-actions

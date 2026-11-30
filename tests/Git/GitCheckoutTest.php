@@ -82,7 +82,7 @@ final class GitCheckoutTest extends TestCase
         $second = $this->commit('two');
         $this->git('update-ref', 'refs/remotes/origin/main', $second);
         $this->git('checkout', '--quiet', '--detach', $first);
-        // Edited and added by hand (the audit's OWNER-13): a deploy used to delete both
+        // Edited and added by hand: a deploy used to delete both
         file_put_contents($this->site.'/README.md', 'edited on the server');
         file_put_contents($this->site.'/NOTES.txt', 'written on the server');
 
@@ -103,7 +103,7 @@ final class GitCheckoutTest extends TestCase
     {
         file_put_contents($this->site.'/Dockerfile', 'FROM one');
         $first = $this->commit('one');
-        // A "tree bomb" (ISO-16): one small file, in more entries than a site's folder takes
+        // A "tree bomb": one small file, in more entries than a site's folder takes
         $blob = trim($this->git('hash-object', '-w', $this->site.'/Dockerfile'));
         $entries = '';
 

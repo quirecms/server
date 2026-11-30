@@ -8,7 +8,7 @@ use PHPUnit\Framework\TestCase;
 use Quire\Server\Operation\Progress;
 
 /**
- * A long build's heartbeat (M-20, NOVICE-01): every half minute, how long and at which step, also
+ * A long build's heartbeat: every half minute, how long and at which step, also
  * while the build says nothing (the runner's tick).
  */
 final class ProgressTest extends TestCase

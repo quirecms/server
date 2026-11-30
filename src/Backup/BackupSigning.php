@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace Quire\Server\Backup;
 
 /**
- * The server's own key for its backups off the server (D-36): Ed25519, kept in a file only root reads,
+ * The server's own key for its backups off the server: Ed25519, kept in a file only root reads,
  * outside server.env and outside everything the server backs up. Whoever has server.env (and so the
  * repository's password) can write snapshots, but not sign them. Its public key is the owner's to keep
  * with the repository's password: restoring on another machine checks it.

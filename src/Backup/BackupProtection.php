@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace Quire\Server\Backup;
 
 /**
- * Whether the backups off the server survive someone who has server.env (D-37): proved by trying what
+ * Whether the backups off the server survive someone who has server.env: proved by trying what
  * they would, with the same keys, on an object of its own (quire-probe, in the repository's folder),
  * not by reading a setting. Protected means: the bucket keeps every version (a delete only hides it),
  * these keys can't delete a version, even bypassing a lock in governance mode, nor shorten its

@@ -111,7 +111,7 @@ final class OperationLogTest extends RegistryTestCase
             $operation->line('APP_SECRET=the-sites-app-secret QUIRE_DATABASE_PASSWORD=the-sites-db-password the-mail-password the-agents-own-token jane.example');
             $operation->succeed();
 
-            self::assertSame('APP_SECRET=[secret] QUIRE_DATABASE_PASSWORD=[secret] [secret] [secret] jane.example', $log->lines($operation->id)[0], 'Without the caller registering any (MAINT-09): not its domain.');
+            self::assertSame('APP_SECRET=[secret] QUIRE_DATABASE_PASSWORD=[secret] [secret] [secret] jane.example', $log->lines($operation->id)[0], 'Without the caller registering any: not its domain.');
         } finally {
             putenv('QUIRE_SERVER_TEST_TOKEN');
             new \Symfony\Component\Filesystem\Filesystem()->remove($root);
@@ -125,7 +125,7 @@ final class OperationLogTest extends RegistryTestCase
         $log->start('site.add', new SiteName('kim'), [], 'cli', 'darko')->succeed();
         $log->start('backups.nightly', null, [], 'agent', 'automatic')->succeed();
 
-        self::assertSame(['jane'], array_column($log->latest(new SiteName('jane')), 'site'), 'Not another site\'s, nor the server\'s (STATIC-07).');
+        self::assertSame(['jane'], array_column($log->latest(new SiteName('jane')), 'site'), 'Not another site\'s, nor the server\'s.');
         self::assertCount(3, $log->latest());
     }
 }

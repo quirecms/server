@@ -50,7 +50,7 @@ final readonly class DeployKeys
     }
 
     /**
-     * A new key in place of the site's (OWNER-14): the old one no longer reads the repository once
+     * A new key in place of the site's: the old one no longer reads the repository once
      * it's removed from it there.
      */
     public function rotate(SiteName $site, string $comment): string

@@ -1,4 +1,4 @@
-"""The owner's webhook, for the end-to-end tests (D-35): HTTPS, a certificate from the test's own
+"""The owner's webhook, for the end-to-end tests: HTTPS, a certificate from the test's own
 authority, and each request's signature checked as a receiver would check it. Each request is
 recorded as one JSON line in /tmp/hooks.log; one whose signature doesn't hold is answered 401.
 

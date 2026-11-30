@@ -10,7 +10,7 @@ use Symfony\Component\Console\Exception\ExceptionInterface as ConsoleException;
 
 /**
  * In place of Symfony's console error listener, which prints "[critical] Error thrown while running
- * command …" on the owner's screen for every failure (M-20): an error the server didn't expect goes to
+ * command …" on the owner's screen for every failure: an error the server didn't expect goes to
  * the agent's log, with its trace ("quire-server logs agent"); the owner reads its message
  * (Application). The owner's own mistakes (a site that doesn't exist, an option that isn't one) are
  * just said.

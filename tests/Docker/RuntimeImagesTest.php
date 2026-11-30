@@ -174,7 +174,7 @@ final class RuntimeImagesTest extends RegistryTestCase
 
     public function testQuiresRuntimeBuiltOnUncheckedIsRefused(): void
     {
-        // MAINT-07, SUPPLY-09: a FROM of its own, and an argument it can't read, used to be built on as they were
+        // A FROM of its own, and an argument it can't read, used to be built on as they were
         foreach (["FROM ghcr.io/quirecms/runtime:8.5 AS base\n", "FROM --platform=linux/amd64 ghcr.io/quirecms/runtime:8.5\n", "ARG RUNTIME=\\\n  ghcr.io/quirecms/runtime:8.5\nFROM \${RUNTIME}\n"] as $dockerfile) {
             $this->dockerfile($dockerfile);
 

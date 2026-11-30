@@ -56,9 +56,9 @@ services:
     security_opt: [no-new-privileges=true]
     mem_limit: 512m
     pids_limit: 1024
-    # Among the last the kernel stops when memory runs out: sites' containers go first (D-40)
+    # Among the last the kernel stops when memory runs out: sites' containers go first
     oom_score_adj: -500
-    # Its visit log has a set size, whatever the host's Docker defaults (SEC-0010): 3 × 10 MB,
+    # Its visit log has a set size, whatever the host's Docker defaults: 3 × 10 MB,
     # compressed, oldest first. The lines hold no full IP (Caddyfile).
     logging:
       driver: local
@@ -81,7 +81,7 @@ services:
       DATABASE_URL: postgresql://quire_server:${QUIRE_SERVER_DATABASE_PASSWORD:?Set QUIRE_SERVER_DATABASE_PASSWORD in server.env}@quire-database:5432/quire_server?serverVersion=18&charset=utf8
       QUIRE_SERVER_POSTGRES_ADMIN_URL: postgresql://postgres:${QUIRE_SERVER_POSTGRES_PASSWORD:?Set QUIRE_SERVER_POSTGRES_PASSWORD in server.env}@quire-database:5432/postgres?serverVersion=18&charset=utf8
       QUIRE_SERVER_MAILER_DSN: ${QUIRE_SERVER_MAILER_DSN:-}
-      # Who hears of problems (D-35): an email (Let's Encrypt's address unless another is set), a webhook
+      # Who hears of problems: an email (Let's Encrypt's address unless another is set), a webhook
       QUIRE_SERVER_ACME_EMAIL: ${QUIRE_SERVER_ACME_EMAIL:-}
       QUIRE_SERVER_NOTIFY_EMAIL: ${QUIRE_SERVER_NOTIFY_EMAIL:-}
       QUIRE_SERVER_NOTIFY_FROM: ${QUIRE_SERVER_NOTIFY_FROM:-}
@@ -89,7 +89,7 @@ services:
       QUIRE_SERVER_NOTIFY_SECRET: ${QUIRE_SERVER_NOTIFY_SECRET:-}
       QUIRE_SERVER_NAME: ${QUIRE_SERVER_NAME:-}
       QUIRE_SERVER_QUIRE_VERSION: ${QUIRE_SERVER_QUIRE_VERSION:-^0.5}
-      # What building a site takes (MB): a new site isn't built with less memory free (D-40)
+      # What building a site takes (MB): a new site isn't built with less memory free
       QUIRE_SERVER_BUILD_MEMORY_MB: ${QUIRE_SERVER_BUILD_MEMORY_MB:-1536}
       QUIRE_SERVER_ROOT: ${QUIRE_SERVER_ROOT:-/srv/quire}
       # Which release runs ("quire-server version")
@@ -124,12 +124,12 @@ services:
       # What host-setup found (the AppArmor profile sites' builders run under, the machine's updates)
       - host_facts:/run/quire-host:ro
       # The host's installed kernels (names only) and when its updates last ran: is a restart pending,
-      # have they stopped (ARC-0061). Read-only, and nothing else of the host's.
+      # have they stopped. Read-only, and nothing else of the host's.
       - /usr/lib/modules:/run/quire-host-kernels:ro
       - /var/lib/apt/periodic:/run/quire-host-apt:ro
       # Who may log in to PostgreSQL from where (DatabaseAccess): only the agent writes it
       - database_access:/run/quire-database/access
-      # The front door's certificates, to tell when one doesn't come or isn't renewed (D-35). The whole
+      # The front door's certificates, to tell when one doesn't come or isn't renewed. The whole
       # volume, read-only: the agent could read it through Docker anyway.
       - front_data:/run/quire-front:ro
       # The same paths inside as on the host: Compose resolves sites' paths for the Docker daemon.
@@ -138,7 +138,7 @@ services:
       - ${QUIRE_SERVER_ROOT:-/srv/quire}/server/domains:${QUIRE_SERVER_ROOT:-/srv/quire}/server/domains
       # Git mode sites' deploy keys: only the agent sees them
       - ${QUIRE_SERVER_ROOT:-/srv/quire}/server/keys:${QUIRE_SERVER_ROOT:-/srv/quire}/server/keys
-      # The server's key that signs its backups off the server (D-36): only the agent, and never backed up
+      # The server's key that signs its backups off the server: only the agent, and never backed up
       - ${QUIRE_SERVER_ROOT:-/srv/quire}/server/signing:${QUIRE_SERVER_ROOT:-/srv/quire}/server/signing
       # Copies of sites' files for programs run in containers of their own (Composer): the same path
       # on the host, which Docker mounts into them
@@ -151,7 +151,7 @@ services:
     security_opt: [no-new-privileges=true]
     mem_limit: 1g
     pids_limit: 1024
-    # Among the last the kernel stops when memory runs out: sites' containers go first (D-40)
+    # Among the last the kernel stops when memory runs out: sites' containers go first
     oom_score_adj: -500
 
   # Updates the server itself ("quire-server update"): only run on demand, never by "up". It is the
@@ -219,11 +219,11 @@ services:
     environment:
       GOMEMLIMIT: 200MiB
     pids_limit: 256
-    # Among the last the kernel stops when memory runs out: sites' containers go first (D-40)
+    # Among the last the kernel stops when memory runs out: sites' containers go first
     oom_score_adj: -500
 
   # What the host needs (gate/host-setup.sh): the AppArmor profile sites' rootless BuildKit runs
-  # under, loaded with the host's own tools. Then its automatic updates (gate/host-updates.sh, ARC-0061):
+  # under, loaded with the host's own tools. Then its automatic updates (gate/host-updates.sh):
   # Docker's packages within the tested majors, and the hour and reboot server.env sets, no more. It
   # runs at each start of the server, before the agent, and ends: privileged, in the host's root, with
   # no network. What it found goes to the agent (host_facts). The updates' part never stops the start.
@@ -276,19 +276,19 @@ services:
       retries: 5
       start_period: 60s
     # Connections for as many sites as the machine's memory holds (QUIRE_SERVER_DATABASE_CONNECTIONS,
-    # which "quire-server up" sizes: bin/database-connections.sh, D-39), and some kept for the server's
+    # which "quire-server up" sizes: bin/database-connections.sh), and some kept for the server's
     # own (its registry): sites at their limit (16 each) can't lock the agent out.
     # Logins by address (database/pg_hba.conf): each site's role only from its link.
     command: [postgres, -c, "max_connections=${QUIRE_SERVER_DATABASE_CONNECTIONS:-200}", -c, reserved_connections=10, -c, hba_file=/etc/postgresql/pg_hba.conf]
     security_opt: [no-new-privileges=true]
     shm_size: 256m
-    # The last the kernel stops when memory runs out (D-40): its processes inherit it, its backends
+    # The last the kernel stops when memory runs out: its processes inherit it, its backends
     # too, and one backend stopped takes every site's database through crash recovery (droplet B)
     oom_score_adj: -900
 
 networks:
   # The front door's own, its way out (certificates). Sites aren't on it: the front door reaches each
-  # on the site's link (quire-link-<project>, D-34), which the agent connects it to.
+  # on the site's link (quire-link-<project>), which the agent connects it to.
   quire-edge:
     name: quire-edge
   # PostgreSQL, the agent and the updater. Sites reach PostgreSQL on their links.

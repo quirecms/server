@@ -11,7 +11,7 @@ use Symfony\Component\Filesystem\Filesystem;
 use Symfony\Component\Process\Process;
 
 /**
- * The checks of what arrives (G2, G3, no plugins) on a lock Composer itself wrote, not one made by
+ * The checks of what arrives (no stand-ins, downloads naming their commit, no plugins) on a lock Composer itself wrote, not one made by
  * hand: real "composer update", offline, from an inline package repository whose packages stand in for
  * Quire's. (Packages come from Packagist only on a site: SitePackages refuses such a repository before
  * this. Here it's only how to get Composer to write those fields.).
@@ -72,7 +72,7 @@ final class ComposerLockTest extends TestCase
 
     public function testATagMovedUnderAHeldVersion(): void
     {
-        // G3′ with Composer itself: acme/x 1.0.0 locked as commit A, then served as commit B
+        // A re-published tag, with Composer itself: acme/x 1.0.0 locked as commit A, then served as commit B
         $repository = static fn (string $commit): string => (string) json_encode([
             'require' => ['acme/x' => '^1.0'],
             'repositories' => [

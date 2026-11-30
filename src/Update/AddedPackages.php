@@ -13,7 +13,7 @@ namespace Quire\Server\Update;
  * The record is with the lock, so a backup, a rollback and an undo bring it back with the packages
  * themselves; and it's written before Composer resolves, so the lock's content-hash covers it.
  *
- * A third-party package, and every package only it needs, never moves in an update (G1): only
+ * A third-party package, and every package only it needs, never moves in an update: only
  * "site:packages <site> update <package>" moves them, with its plan, its checks and a person's yes.
  * Quire's own packages follow the site's updates like the rest.
  */
@@ -96,7 +96,7 @@ final class AddedPackages
     }
 
     /**
-     * The packages of a lock that don't move in an update (G1): the third-party packages the site
+     * The packages of a lock that don't move in an update: the third-party packages the site
      * added, and every package only they need (one that the site or Quire needs too moves with them).
      *
      * @param array<mixed> $composerJson

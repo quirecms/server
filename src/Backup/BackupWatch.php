@@ -8,7 +8,7 @@ use Quire\Server\Notify\Checks;
 use Symfony\Contracts\HttpClient\HttpClientInterface;
 
 /**
- * Each night, after the backups (D-37): whether the bucket keeps what's deleted (BackupProtection),
+ * Each night, after the backups: whether the bucket keeps what's deleted (BackupProtection),
  * and whether every backup this server made and hasn't forgotten is still there. A backup gone that
  * the server's own retention didn't forget is someone else's doing: the owner hears of it the same
  * night ("quire-server status"), with how to get it back.

@@ -12,7 +12,7 @@ use Symfony\Component\Console\Output\OutputInterface;
 use Symfony\Component\Console\Style\SymfonyStyle;
 
 /**
- * The server's commands, as an owner reads their failures (M-20): what happened, whether the data is
+ * The server's commands, as an owner reads their failures: what happened, whether the data is
  * safe and what to do, rather than an exception's chain and the files it went through. With -v, the
  * chain as Symfony renders it; the agent's log has it anyway (ErrorLog).
  */

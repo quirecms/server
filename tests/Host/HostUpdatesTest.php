@@ -13,7 +13,7 @@ use Quire\Server\Tests\ScriptedRunner;
 use Symfony\Component\Filesystem\Filesystem;
 
 /**
- * Whether the machine gets its fixes (ARC-0061): a restart pending for a kernel, Docker below its
+ * Whether the machine gets its fixes: a restart pending for a kernel, Docker below its
  * floor or outside the tested major, the machine's updates stopped.
  */
 final class HostUpdatesTest extends TestCase
@@ -210,7 +210,7 @@ final class HostUpdatesTest extends TestCase
         $script = (string) file_get_contents(\dirname(__DIR__, 2).'/gate/host-updates.sh');
 
         self::assertMatchesRegularExpression('/^(majors=\')?docker-ce 5:'.HostUpdates::TESTED_DOCKER_MAJOR.'\.\*$/m', $script);
-        self::assertStringNotContainsString('#clear', $script, 'Origins are only added, never cleared: an operator\'s stay (SEC-0016).');
+        self::assertStringNotContainsString('#clear', $script, 'Origins are only added, never cleared: an operator\'s stay.');
         self::assertStringNotContainsString('Pin-Priority: 1001', $script, 'Above 1000, apt downgrades.');
     }
 

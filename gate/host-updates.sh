@@ -1,5 +1,5 @@
 #!/bin/sh
-# The machine's automatic updates, as far as Quire Server is concerned (ARC-0061, D-50, D-51): Docker's
+# The machine's automatic updates, as far as Quire Server is concerned: Docker's
 # packages get their updates like Ubuntu's, within the major versions this release is tested on, and
 # the hour and the reboot the owner set in server.env. Run as root on the host, by the server's
 # "host-setup" service (compose.yaml), after host-setup.sh, each time the server starts.

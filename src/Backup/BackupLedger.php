@@ -8,9 +8,9 @@ use Doctrine\DBAL\Connection;
 use Quire\Server\Registry\Schema;
 
 /**
- * The backups off the server this server made (D-36), as its registry keeps them: no one with only
+ * The backups off the server this server made, as its registry keeps them: no one with only
  * the repository's password writes here. A restore on this server takes only one of these (or one a
- * server it trusts signed); the repository's watch (M-13) checks they're all still there. And the
+ * server it trusts signed); the repository's watch checks they're all still there. And the
  * public keys of other servers the owner told it to trust (a site moved, a whole server restored).
  *
  * @phpstan-type Record array{id: string, host: string, kind: string, site: ?string, created_at: string}

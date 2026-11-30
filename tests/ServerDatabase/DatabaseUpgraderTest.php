@@ -126,7 +126,7 @@ final class DatabaseUpgraderTest extends RegistryTestCase
             )).($this->agent ? "cccccccccccc quire-server-agent-1 quire-server\n" : '').(null !== $this->beside ? 'eeeeeeeeeeee '.DatabaseContainers::BESIDE." \n" : '')),
             'docker inspect --format' => fn (array $command): ProcessResult => match (end($command)) {
                 'dddddddddddd' => ScriptedRunner::ok($command, "volume quire-server_database_data\n"),
-                // PostgreSQL's networks: the server's, jane's link (D-34)
+                // PostgreSQL's networks: the server's, jane's link
                 SiteLinks::DATABASE => ScriptedRunner::ok($command, "quire-data quire-link-jane \n"),
                 DatabaseContainers::BESIDE => null === $this->beside ? ScriptedRunner::failed($command, 'No such object') : ScriptedRunner::ok($command, "true\n"),
                 default => throw new \LogicException('Unexpected: '.implode(' ', $command)),

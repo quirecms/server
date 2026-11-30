@@ -12,8 +12,7 @@ use Quire\Server\Process\ProcessResult;
 use Quire\Server\Process\ProcessTimedOut;
 
 /**
- * Failures as the audit met them (its recorded outputs, fixtures/), said plainly with what to do
- * (M-20: OWNER-10, the 23 messages graded in its §2a).
+ * Failures from recorded outputs (fixtures/), said plainly with what to do.
  */
 final class FailuresTest extends TestCase
 {

@@ -55,7 +55,7 @@ use Symfony\Component\Filesystem\Filesystem;
  * (its snapshots, by tag and server; a restore writes the files it holds). Mostly what a restore must
  * refuse, since a backup's content is the backup's, not the server's: another site's backup, one that
  * lacks what it needs, a server's list of sites that's wrong; and one this server didn't make, or that
- * the server it names didn't sign (D-36).
+ * the server it names didn't sign.
  */
 final class OffsiteBackupsTest extends RegistryTestCase
 {
@@ -229,7 +229,7 @@ final class OffsiteBackupsTest extends RegistryTestCase
 
     public function testAPlantedSnapshotIsntRestoredAsTheSitesOwn(): void
     {
-        // The audit's ISO-08: whoever has the backups' password puts alice's data in a snapshot tagged jane's
+        // Whoever has the backups' password puts alice's data in a snapshot tagged jane's
         $this->snapshot($this->id('beef'), ['quire-site', 'site:jane'], ['/srv/quire/backups/jane/off-server-1.tar'], made: false);
 
         try {

@@ -115,7 +115,7 @@ final class SiteUpdaterTest extends RegistryTestCase
         $this->updates = new SiteUpdates($this->connection, $this->schema);
         $this->operations = new OperationLog($this->connection, $this->schema);
         $this->registry->add($this->name, [new Domain('jane.example')], Site::SHARED_DATABASE, 'jane');
-        // Its addresses, as adding it gave them (D-34)
+        // Its addresses, as adding it gave them
         new SiteNetworks($this->connection, $this->schema)->allocate($this->name, new SiteNetworkRange(SiteNetworkRange::DEFAULT), []);
         $this->registry->setStatus($this->name, Site::RUNNING);
 
@@ -664,7 +664,7 @@ final class SiteUpdaterTest extends RegistryTestCase
                 self::assertContains('core.symlinks=false', $run['command']);
             }
 
-            // Where it connects: the address checked, its key still checked by the host's name (ISO-12)
+            // Where it connects: the address checked, its key still checked by the host's name
             if ('git' === $run['command'][0] && \in_array('fetch', $run['command'], true)) {
                 self::assertContains('git@140.82.121.4:me/jane.git', $run['command']);
                 self::assertNotContains('git@git.example:me/jane.git', $run['command']);

@@ -121,7 +121,7 @@ final class Operation
 
     /**
      * Fails it, with why: a sentence, or what failed, whose program's own output goes to the log (the
-     * owner reads its message, M-20).
+     * owner reads its message).
      */
     public function fail(string|\Throwable $error): void
     {

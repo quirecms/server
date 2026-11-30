@@ -60,7 +60,7 @@ final readonly class PollCommand
             return Command::FAILURE;
         }
 
-        // Polling a repository it can't read would fail every few minutes, unseen (OWNER-14)
+        // Polling a repository it can't read would fail every few minutes, unseen
         if ('on' === $state) {
             try {
                 $this->git->remoteHead($followed['repository'], $site);

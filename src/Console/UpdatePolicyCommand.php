@@ -46,7 +46,7 @@ final readonly class UpdatePolicyCommand
             $site = new SiteName($name);
 
             if (null === $policy) {
-                // A Git mode site's updates are its repository's: none here, whatever is set (MAINT-10)
+                // A Git mode site's updates are its repository's: none here, whatever is set
                 $io->writeln(null !== $this->repositories->of($site)
                     ? \sprintf('"%s" follows a Git repository: its updates are made there, so it gets none by itself.', $site)
                     : \sprintf('"%s" gets %s.', $site, $this->describe($this->policies->of($site))));

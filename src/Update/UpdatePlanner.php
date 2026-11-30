@@ -56,7 +56,7 @@ final readonly class UpdatePlanner
             $siteFiles = self::siteFiles($workspace.'/composer');
             $from = Lock::read($workspace.'/composer/composer.lock');
             $advisoriesBefore = $this->composer->audit($workspace.'/composer');
-            // Third-party packages stay where they are (G1): "site:packages <site> update" moves them.
+            // Third-party packages stay where they are: "site:packages <site> update" moves them.
             $held = AddedPackages::held(AddedPackages::read($workspace.'/composer/composer.json'), $from);
             $with = [
                 ...$this->moveTo($workspace.'/composer/composer.json', $to),
@@ -67,7 +67,7 @@ final readonly class UpdatePlanner
             $this->composer->update($workspace.'/composer', $with, $output, $only);
 
             $toLock = Lock::read($workspace.'/composer/composer.lock');
-            // G3′: a held package re-published as other code at its version doesn't move, nor does the rest.
+            // A held package re-published as other code at its version doesn't move, nor does the rest.
             $republished = PackageChecks::republishedHeld($from, $toLock, $held);
 
             if ([] !== $republished) {
@@ -86,7 +86,7 @@ final readonly class UpdatePlanner
             if (null !== $toQuire && $fromQuire !== $toQuire) {
                 $skeletonTarget = $workspace.'/skeleton-new';
                 $this->skeletons->create($skeletonTarget, $toQuire, $output);
-                // The files it brings to the site, as Quire released them (D-38)
+                // The files it brings to the site, as Quire released them
                 $this->code?->skeleton($skeletonTarget, $toQuire);
                 $base = null;
 

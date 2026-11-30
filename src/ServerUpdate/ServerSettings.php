@@ -43,7 +43,7 @@ final class ServerSettings
         'QUIRE_SERVER_GIT_POLL_SECONDS' => 'seconds',
         'QUIRE_SERVER_GIT_PRIVATE_HOSTS' => 'hosts',
         'QUIRE_SERVER_BUILD_MEMORY_MB' => 'megabytes',
-        // The machine's own updates (gate/host-updates.sh, ARC-0061): applied at the server's next start
+        // The machine's own updates (gate/host-updates.sh): applied at the server's next start
         'QUIRE_SERVER_OS_UPDATES' => 'switch',
         'QUIRE_SERVER_OS_UPDATE_HOUR' => 'clock-hour',
         'QUIRE_SERVER_REBOOT' => 'switch',

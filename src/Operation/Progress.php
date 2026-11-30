@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace Quire\Server\Operation;
 
 /**
- * A long step's heartbeat (M-20, NOVICE-01): while a build runs, the owner hears every half minute that
+ * A long step's heartbeat: while a build runs, the owner hears every half minute that
  * it does, for how long, and at which of its steps (BuildKit's "#12 [php 5/9] RUN composer install"),
  * rather than nothing for half an hour. The program's output goes on to the log as it came.
  */

@@ -187,7 +187,7 @@ final readonly class ComposePolicy
         }
 
         // Labels in the server's and Docker's own namespaces, anywhere: nothing trusts them today,
-        // and none may become a site's way to pass for something else (HOST-14). But the site's name,
+        // and none may become a site's way to pass for something else. But the site's name,
         // as the server's override sets it on its containers. (com.quirecms.site and .contract are
         // the site's own: the framework sets them.)
         $own = ['com.quirecms.server.site' => $context->site];

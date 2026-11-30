@@ -11,7 +11,7 @@ use Symfony\Component\Process\Process;
 
 /**
  * bin/database-connections.sh, as the installer and "quire-server up" run it: PostgreSQL's connections
- * sized from the machine's memory (D-39), kept in server.env.
+ * sized from the machine's memory, kept in server.env.
  */
 final class DatabaseConnectionsTest extends TestCase
 {

@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace Quire\Server\Git;
 
 /**
- * Where a repository's host is, checked right before Git connects to it (ISO-12): every address its
+ * Where a repository's host is, checked right before Git connects to it: every address its
  * name has now must be on the internet, not this machine's or its networks' (a public name can point
  * anywhere, cloud metadata included). Git is then pinned to the address checked, so a second answer
  * can't send it elsewhere.

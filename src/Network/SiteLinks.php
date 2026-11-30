@@ -12,7 +12,7 @@ use Quire\Server\Site\SiteFiles;
 use Quire\Server\Site\SiteName;
 
 /**
- * Each site's link (D-34): a network of its own, "quire-link-<project>", between the site, the front
+ * Each site's link: a network of its own, "quire-link-<project>", between the site, the front
  * door and PostgreSQL, and nothing else. Separate bridges don't reach each other, so a site reaches no
  * other site; it's internal, with no way out (the site's own network has that). The agent makes it on
  * its own socket, before the site's Compose joins it (as an external network, which only the agent can

@@ -14,7 +14,7 @@ use Quire\Server\Site\Site;
 use Quire\Server\Site\SiteFiles;
 
 /**
- * Who may log in to the server's PostgreSQL, and from where (D-34): its pg_hba.conf (database/pg_hba.conf,
+ * Who may log in to the server's PostgreSQL, and from where: its pg_hba.conf (database/pg_hba.conf,
  * the server's own) includes two files the agent writes, in a volume only the agent can write to:
  *
  *   - server.conf: the server's roles (the registry's, and the administrative one), only from the
@@ -42,7 +42,7 @@ final readonly class DatabaseAccess
     /** A role or database name as pg_hba.conf takes it without quotes */
     private const string IDENTIFIER = '/^[a-z_][a-z0-9_]{0,62}\z/';
 
-    private const string HEADER = "# Written by the Quire Server agent (D-34), and written again when it changes: don't edit it.\n";
+    private const string HEADER = "# Written by the Quire Server agent, and written again when it changes: don't edit it.\n";
 
     public function __construct(
         private SiteRegistry $registry,
@@ -77,7 +77,7 @@ final readonly class DatabaseAccess
 
     /**
      * Each site on the server's PostgreSQL: its role to its database, from its link. A site that has
-     * no link yet (it ran before D-34, and hasn't been moved to one) logs in from the server's network,
+     * no link yet (it ran before 0.4.0, and hasn't been moved to one) logs in from the server's network,
      * as it did: it's never cut off.
      *
      * @return bool Whether it changed

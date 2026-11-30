@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace Quire\Server\Notify;
 
 /**
- * Tells the owner (D-35): each round of the agent, what started, what's still there a week on and
+ * Tells the owner: each round of the agent, what started, what's still there a week on and
  * what's over, in one message per channel. The owner hears of each problem once when it starts and
  * once when it's over, not every night. A message that can't be sent is tried again later, and is a
  * problem itself (told on the other channel, shown by "quire-server status").

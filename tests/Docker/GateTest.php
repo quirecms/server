@@ -73,7 +73,7 @@ final class GateTest extends TestCase
             'prefixes' => ['jane-', 'jane_'],
             'images' => ['quire-sites/jane/'],
             'networks' => [
-                // Its own link only (D-34): Compose's own aliases (the service's name and its
+                // Its own link only: Compose's own aliases (the service's name and its
                 // container's), and its domains', where the front door finds it
                 'quire-link-jane' => ['aliases' => ['edge.jane.example.quire.internal', 'edge.www.jane.example.quire.internal', 'jane-php-1', 'jane-worker-1', 'php', 'worker']],
             ],

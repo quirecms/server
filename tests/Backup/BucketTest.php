@@ -14,7 +14,7 @@ use Symfony\Component\HttpClient\MockHttpClient;
 use Symfony\Component\HttpClient\Response\MockResponse;
 
 /**
- * The server's own S3 requests (D-37): signed as AWS signs them, the probe of what an attacker with
+ * The server's own S3 requests: signed as AWS signs them, the probe of what an attacker with
  * server.env could do to the backups, and their recovery from the versions a protected bucket keeps.
  */
 final class BucketTest extends TestCase
@@ -127,7 +127,7 @@ final class BucketTest extends TestCase
     }
 
     /**
-     * Whether the keys may write, from the bucket's answer to one test write (SEC-0015): only a refusal
+     * Whether the keys may write, from the bucket's answer to one test write: only a refusal
      * says they may only read. A bucket that isn't there says nothing of the keys.
      */
     public function testWhetherTheKeysMayWriteIsTheAnswerToATestWrite(): void

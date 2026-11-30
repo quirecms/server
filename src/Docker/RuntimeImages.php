@@ -66,7 +66,7 @@ final class RuntimeImages
         $arguments = [];
 
         foreach (array_unique($dockerfiles) as $file) {
-            // A path the policy allowed: inside the site's folder (MAINT-07: the one the build uses)
+            // A path the policy allowed: inside the site's folder (the one the build uses)
             $dockerfile = str_contains($file, '..') ? false : @file_get_contents($directory.'/'.ltrim($file, '/'));
 
             if (false !== $dockerfile) {
@@ -86,10 +86,10 @@ final class RuntimeImages
     {
         $arguments = [];
         // ARG lines before the first FROM: the images FROM may name (case-insensitive; a value in
-        // quotes too, SUPPLY-09)
+        // quotes too)
         $head = preg_split('/^[ \t]*FROM[ \t]/mi', $dockerfile, 2)[0] ?? '';
         preg_match_all('/^[ \t]*ARG[ \t]+([A-Z_]+)=(?|"([^"\s]+)"|\'([^\'\s]+)\'|(\S+))[ \t]*$/mi', $head, $matches, \PREG_SET_ORDER);
-        // What's built on Quire's runtime but can't be checked (MAINT-07) is refused, not a log line:
+        // What's built on Quire's runtime but can't be checked is refused, not a log line:
         // a FROM naming it itself, or an argument before the first FROM it can't read (a line
         // continuation). An ARG after the first FROM names no image to build on.
         $strip = static fn (string $text): string => strtolower((string) preg_replace('/^[ \t]*#.*$/m', '', $text));

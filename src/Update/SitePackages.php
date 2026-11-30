@@ -11,17 +11,17 @@ use Quire\Server\Site\SiteName;
 use Symfony\Component\Filesystem\Filesystem;
 
 /**
- * A managed site's packages, added, updated and removed by its owner (Gap B): each is worked out on a
+ * A managed site's packages, added, updated and removed by its owner: each is worked out on a
  * copy of the site's composer files, checked, and applied as an update is (SiteUpdater: backed up,
  * built beside, checked, rolled back by itself, undone within a week).
  *
  * What's added is a Quire extension or theme, from Packagist, installed but not enabled (the owner
  * enables it in the admin, where its settings are). Adding one changes nothing else: no package the
  * site has moves, and none of what it brings may stand in for one the site has or for Quire's
- * (replace, provide: G2), be a Composer plugin, or come with a known vulnerability. Quire's own
- * packages are checked against its signed release feed when the site is built (D-38). Anyone else's
- * is added only when asked (--third-party), shown with the commit its download names (G3), and held
- * where it is by every update after (G1): only "update" here moves it, with its checks again.
+ * (replace, provide), be a Composer plugin, or come with a known vulnerability. Quire's own
+ * packages are checked against its signed release feed when the site is built. Anyone else's
+ * is added only when asked (--third-party), shown with the commit its download names, and held
+ * where it is by every update after: only "update" here moves it, with its checks again.
  */
 final readonly class SitePackages
 {
@@ -234,13 +234,13 @@ final readonly class SitePackages
         try {
             $this->filesystem->copy($site.'/composer.json', $workspace.'/composer.json');
             $this->filesystem->copy($site.'/composer.lock', $workspace.'/composer.lock');
-            // G4: the files this plan is made from, as they were copied; the apply refuses any others.
+            // The files this plan is made from, as they were copied; the apply refuses any others.
             $siteFiles = UpdatePlanner::siteFiles($workspace);
             $from = Lock::read($workspace.'/composer.lock');
             $advisoriesBefore = $this->composer->audit($workspace);
             [$to, $action, $package, $thirdParty] = $change($workspace, $from);
             $advisoriesAfter = $this->composer->audit($workspace);
-            // G2, G3 and no plugins: over every package whose code is new, arrived or moved (G2′)
+            // No stand-ins, downloads naming their commit, no plugins: over every package whose code is new, arrived or moved
             $arrived = $this->arrivals($from, $to);
             $json = AddedPackages::read($workspace.'/composer.json');
             $refused = PackageChecks::refusals($from, $to, \is_array($json['require'] ?? null) ? array_map(strval(...), array_keys($json['require'])) : [], $arrived);
@@ -423,7 +423,7 @@ final readonly class SitePackages
     private function ensureNothingElseMoves(Lock $from, Lock $to, array $mayMove, bool $mayGo = false): void
     {
         $moved = array_filter($from->changesTo($to), static fn (array $change): bool => null !== $change['from'] && !\in_array($change['package'], $mayMove, true) && (!$mayGo || null !== $change['to']));
-        // The same version as other code moves too (G3′): a tag moved under it.
+        // The same version as other code moves too: a tag moved under it.
         $republished = array_filter($from->republished($to), static fn (array $change): bool => !\in_array($change['package'], $mayMove, true));
 
         if ([] !== $moved || [] !== $republished) {
@@ -437,7 +437,7 @@ final readonly class SitePackages
     private function arrivals(Lock $from, Lock $to): array
     {
         $arrived = array_map(static fn (array $change): string => $change['package'], array_filter($from->changesTo($to), static fn (array $change): bool => null !== $change['to']));
-        // And those at the same version as other code (G3′)
+        // And those at the same version as other code
         $republished = array_column($from->republished($to), 'package');
         $all = array_values(array_unique([...$arrived, ...$republished]));
         sort($all);

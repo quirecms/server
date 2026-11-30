@@ -7,7 +7,7 @@ namespace Quire\Server\Release;
 /**
  * Quire's release feed (schema 1), as the framework's release workflow publishes and signs it: every
  * release, with its security fixes, upgrade notes and requirements; the skeleton's files (path =>
- * SHA-256) and each quire/* package's commit, where the feed has them (D-38: from the first release after Quire 0.1.2).
+ * SHA-256) and each quire/* package's commit, where the feed has them (from the first release after Quire 0.1.2).
  * Read only once its signature checked out; whatever doesn't have the expected shape is refused as a
  * whole.
  *

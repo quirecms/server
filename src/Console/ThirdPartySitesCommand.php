@@ -16,7 +16,7 @@ use Symfony\Component\Console\Style\SymfonyStyle;
 /**
  * For the updater, which doesn't mount sites' folders: the managed sites that have third-party
  * packages (site:packages … --third-party), as JSON, site => packages. Undoing an update to 0.6 turns
- * their automatic updates off, since 0.5 doesn't hold those packages where they are (G1).
+ * their automatic updates off, since 0.5 doesn't hold those packages where they are.
  */
 #[AsCommand(
     name: self::NAME,

@@ -17,7 +17,7 @@ use Quire\Server\Site\SiteName;
  */
 final readonly class Git
 {
-    /** The most a site's checkout may be: files, and bytes in all (ISO-16) */
+    /** The most a site's checkout may be: files, and bytes in all */
     public const int MAX_FILES = 100_000;
     public const int MAX_BYTES = 2 << 30;
 
@@ -141,7 +141,7 @@ final readonly class Git
     }
 
     /**
-     * A commit no bigger than a site's folder should be (ISO-16): a small repository can check out to
+     * A commit no bigger than a site's folder should be: a small repository can check out to
      * millions of files (a "tree bomb"), and fill the server's disk and inodes before any build.
      */
     private function checkSize(Repository $repository, SiteName $site, string $directory, string $commit): void
@@ -164,7 +164,7 @@ final readonly class Git
     }
 
     /**
-     * The folder as its last commit has it (OWNER-13): checking out another one removes what the
+     * The folder as its last commit has it: checking out another one removes what the
      * repository doesn't have, so a file edited or added in the folder by hand would be lost with no
      * backup. Refused, with which files; the server's own files there aren't the site's to commit.
      */
@@ -207,7 +207,7 @@ final readonly class Git
         $ssh = $repository->overSsh() ? $this->keys->sshCommand($site) : false;
         $pin = [];
 
-        // To the address checked now, whatever the name says a moment later (ISO-12)
+        // To the address checked now, whatever the name says a moment later
         if ($connects) {
             $address = $this->hosts->address($repository->host);
 

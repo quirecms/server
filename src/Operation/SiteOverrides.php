@@ -26,7 +26,7 @@ use Quire\Server\Site\SiteFiles;
  * said busy, for the agent to try again: an update of the server holds the server's lock while it
  * starts the agent of the release it updates to, so at that start every site is.
  *
- * This is also how a server of a release before D-34 moves its sites to their links: each gets its
+ * This is also how a server of a release before 0.4.0 moves its sites to their links: each gets its
  * addresses and its link, its override without the shared networks, and its "up" recreates its own
  * network at its addresses (Compose does, as the network's settings changed) and its containers on
  * it and on the link only. The front door is then asked to reach it there.
@@ -109,7 +109,7 @@ final readonly class SiteOverrides
                 $this->lock->run($site->name, function () use ($site, $directory): void {
                     $override = $directory.'/'.SiteFiles::OVERRIDE;
                     $before = (string) file_get_contents($override);
-                    // Its link and addresses: made the first time (a site of a release before D-34)
+                    // Its link and addresses: made the first time (a site of a release before 0.4.0)
                     $subnets = $this->links->ensure($site->name, $site->project, Site::SHARED_DATABASE === $site->databaseMode);
                     $this->files->writeOverride($directory, $site->name, $site->domains, $site->databaseMode, $subnets, $site->project);
                     $image = SiteFiles::image($site->project);

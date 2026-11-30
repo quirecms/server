@@ -325,7 +325,7 @@ final readonly class SiteUpdater
 
             $operation->succeed();
 
-            // The way back (M-19): the site as it was before this restore
+            // The way back: the site as it was before this restore
             return $current;
         });
     }
@@ -418,7 +418,7 @@ final readonly class SiteUpdater
 
             $operation->succeed();
 
-            // The way back (M-19): the site as it was before the undo
+            // The way back: the site as it was before the undo
             return $current;
         });
     }

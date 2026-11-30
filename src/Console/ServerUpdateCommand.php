@@ -161,7 +161,7 @@ final readonly class ServerUpdateCommand
             return Command::SUCCESS;
         }
 
-        // 0.5 doesn't hold third-party packages where they are (G1): their sites' automatic updates go off.
+        // 0.5 doesn't hold third-party packages where they are: their sites' automatic updates go off.
         $held = $this->holdThirdParty($io, $backup);
 
         try {
@@ -194,7 +194,7 @@ final readonly class ServerUpdateCommand
 
     /**
      * Turns off the automatic updates of every managed site with third-party packages, when the undo
-     * goes back before 0.6 (which holds them, G1).
+     * goes back before 0.6 (which holds them).
      *
      * @return array<string, string> Site => its policy before
      */

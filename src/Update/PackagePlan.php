@@ -8,7 +8,7 @@ namespace Quire\Server\Update;
  * Adding, updating or removing one package of a managed site, worked out and checked on a copy of its
  * composer files: an update plan (SiteUpdater applies it as it applies any), and what to show before
  * a person says yes. Every new package is shown with where its code comes from: the commit its
- * download names, which is what anchors it (G3; Packagist gives most GitHub downloads no checksum).
+ * download names, which is what anchors it (Packagist gives most GitHub downloads no checksum).
  */
 final readonly class PackagePlan
 {

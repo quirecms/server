@@ -151,7 +151,7 @@ final readonly class BackupsRestoreCommand
     }
 
     /**
-     * From one of the site's backups on the server (M-19): the one made before a restore or an undo,
+     * From one of the site's backups on the server: the one made before a restore or an undo,
      * or any it keeps.
      */
     private function fromFile(SymfonyStyle $io, string $name, string $file, bool $yes): int

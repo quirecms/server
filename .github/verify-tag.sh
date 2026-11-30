@@ -2,7 +2,7 @@
 # Refuses a tag that may not be released: one not named vX.Y.Z or vX.Y.Z-rc.N, not annotated, or not
 # signed by a key in .github/release-signers as main lists them (a tag's own commit can't add its
 # signer). The release workflow runs it in a job of its own, before any job that holds
-# publishing credentials. Ported from YorvoID's (ADR-0010 §6).
+# publishing credentials. Ported from YorvoID's.
 #
 #   .github/verify-tag.sh v0.3.2
 #
