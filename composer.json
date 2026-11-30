@@ -36,7 +36,7 @@
         "symfony/http-client": "8.1.*",
         "symfony/mailer": "8.1.*",
         "symfony/process": "8.1.*",
-        "symfony/runtime": "8.1.*",
+        "symfony/runtime": "8.2.*",
         "symfony/yaml": "8.1.*"
     },
     "require-dev": {
