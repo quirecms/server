@@ -27,7 +27,7 @@ services:
       database: {condition: service_healthy}
 
   database:
-    image: postgres:18-alpine
+    image: postgres:19-alpine
     labels: {org.yorvolabs.project: quire}
     environment:
       POSTGRES_PASSWORD: test
