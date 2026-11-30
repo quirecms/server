@@ -12,6 +12,9 @@ services:
     build:
       context: .
       target: dev
+      # What this project leaves on a shared workstation's Docker is found by it
+      labels: {org.yorvolabs.project: quire}
+    labels: {org.yorvolabs.project: quire}
     user: "${HOST_UID:-1000}:${HOST_GID:-1000}"
     environment:
       HOME: /tmp
@@ -25,6 +28,7 @@ services:
 
   database:
     image: postgres:18-alpine
+    labels: {org.yorvolabs.project: quire}
     environment:
       POSTGRES_PASSWORD: test
       POSTGRES_DB: quire_server_test
@@ -34,3 +38,7 @@ services:
       timeout: 5s
       retries: 30
     tmpfs: [/var/lib/postgresql]
+
+networks:
+  default:
+    labels: {org.yorvolabs.project: quire}

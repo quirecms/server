@@ -96,7 +96,7 @@ if [ "${E2E_CACHE:-}" = 1 ]; then cache='-v quire-server-e2e-cache:/var/lib/dock
 apparmor=''
 case "${E2E_DIND_APPARMOR:-none}" in none | '') ;; *) apparmor="--security-opt apparmor=$E2E_DIND_APPARMOR" ;; esac
 # shellcheck disable=SC2086 # $cache and $apparmor are empty or two words
-docker run -d --privileged --name "$dind" $cache $apparmor -e DOCKER_TLS_CERTDIR= \
+docker run -d --privileged --name "$dind" --label org.yorvolabs.project=quire $cache $apparmor -e DOCKER_TLS_CERTDIR= \
 	mirror.gcr.io/library/docker:29.9.2-dind@sha256:9e79b879b177fbd72c34376a3dd3d91747da5db49e1f560f76aea59561471977 \
 	--registry-mirror=https://mirror.gcr.io >/dev/null
 until inside 'docker info' >/dev/null 2>&1; do sleep 1; done
