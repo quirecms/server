@@ -110,6 +110,12 @@ final class SiteUpdaterTest extends RegistryTestCase
     /** @var list<string>|null The services stopped while it was backed up */
     private ?array $stoppedAtBackup = null;
 
+    /** @var list<list<string>> The services each "up" named (none: all) */
+    private array $upServices = [];
+
+    /** @var list<string>|null The services stopped while a backup was restored */
+    private ?array $stoppedAtRestore = null;
+
     /** Whether the site has a worker service */
     private bool $withWorker = true;
 
@@ -164,7 +170,12 @@ final class SiteUpdaterTest extends RegistryTestCase
                 return ScriptedRunner::ok($command);
             },
             'docker compose up' => function (array $command): ProcessResult {
-                $this->stopped = [];
+                // The services named after its options: all of them when none is
+                $services = \array_slice($command, (int) array_search('--no-build', $command, true) + 1);
+                $named = array_values(array_filter($services, static fn (string $part): bool => !str_starts_with($part, '--')));
+                $this->upServices[] = $named;
+                // It starts what it names, all of it when it names none.
+                $this->stopped = [] === $named ? [] : array_values(array_diff($this->stopped, $named));
 
                 if (null !== $this->intentDuringUp && is_file($this->intentFile())) {
                     $this->intentDuringUp = (string) file_get_contents($this->intentFile());
@@ -596,6 +607,36 @@ final class SiteUpdaterTest extends RegistryTestCase
         self::assertNotEmpty(array_filter($this->operations->lines($undo['id']), static fn (string $line): bool => str_starts_with($line, '!! That backup is incomplete')), 'In its log too.');
     }
 
+    public function testUndoingPausesItsJobsUntilItsDatabaseIsTheOneItsOldVersionKnows(): void
+    {
+        $this->migrations[self::NEW] = 21;
+        $updater = $this->updater();
+        $updater->update($this->plan(), false, 'cli', 'darko', static fn (): null => null);
+        $this->upServices = [];
+        $runs = \count($this->runner->runs);
+
+        $updater->undo($this->name, true, 'cli', 'darko', static fn (): null => null);
+
+        $keys = \array_slice($this->runner->keys(), $runs);
+        self::assertLessThan(array_search('docker compose cp', $keys, true), array_search('docker compose stop', $keys, true), 'Paused before its backup.');
+        self::assertSame([['php'], []], $this->upServices, 'Its web container for the restore, then all of it.');
+        self::assertSame(['worker'], $this->stoppedAtRestore, 'No job ran the old version on the new database.');
+        self::assertSame([], $this->stopped);
+        self::assertSame(self::OLD, $this->running);
+    }
+
+    public function testUndoingCodeOnlyStartsItAllAtOnce(): void
+    {
+        $updater = $this->updater();
+        $updater->update($this->plan(), false, 'cli', 'darko', static fn (): null => null);
+        $this->upServices = [];
+
+        $updater->undo($this->name, false, 'cli', 'darko', static fn (): null => null);
+
+        self::assertSame([[]], $this->upServices);
+        self::assertSame([], $this->stopped, 'Its jobs run again.');
+    }
+
     public function testUndoingAnUpdateThatChangedTheDatabaseRestoresItsBackupOnlyWhenAllowed(): void
     {
         $this->migrations[self::NEW] = 21;
@@ -903,6 +944,7 @@ final class SiteUpdaterTest extends RegistryTestCase
         self::assertSame('-', $command[13] ?? null);
         self::assertNotNull($inputFile);
         $this->restored[] = $inputFile;
+        $this->stoppedAtRestore = $this->stopped;
         $this->executed = $this->migrations[self::OLD];
 
         return ScriptedRunner::ok($command);

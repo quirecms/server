@@ -366,18 +366,26 @@ final readonly class SiteUpdater
             $current = null;
 
             try {
+                // As for an update: its jobs wait while it's backed up, and until its database is the one
+                // the version it goes back to knows, so none runs that version's code on the other.
+                $step('Pausing its background jobs');
+                $this->compose->stop($project, [self::WORKER], $operation->output(...));
+
                 $step('Backing it up, as it is');
                 $current = $this->kept($this->sites->backup($name, $project, 'before-undo'), $operation, $say);
 
                 $step(\sprintf('Putting back its files and image from before the %s', $what));
                 $back();
                 $this->images->tag($project, $update['image_before'], $image);
-                $this->compose->up($project, $operation->output(...));
 
                 if ($restore) {
+                    // Only what the restore needs; the rest starts once the database is restored.
+                    $this->compose->up($project, $operation->output(...), [self::PHP]);
                     $step(\sprintf('Restoring its backup from before the %s', $what));
                     $this->restore($site, $project, $update['backup'], $operation);
                 }
+
+                $this->compose->up($project, $operation->output(...));
 
                 $step('Checking it');
                 $this->check($project, $site);
