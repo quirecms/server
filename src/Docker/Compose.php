@@ -257,6 +257,25 @@ final readonly class Compose
     }
 
     /**
+     * Stops some of the site's services and leaves their containers, for "up" to start again; a service
+     * the site doesn't have is left out.
+     *
+     * @param list<string>                  $services
+     * @param (\Closure(string): void)|null $output
+     */
+    public function stop(SiteProject $project, array $services, ?\Closure $output = null): void
+    {
+        $has = $this->config($project)['services'] ?? [];
+        $services = array_values(array_filter($services, static fn (string $service): bool => \is_array($has) && \array_key_exists($service, $has)));
+
+        if ([] === $services) {
+            return;
+        }
+
+        $this->compose($project, ['stop', ...$services], timeout: 300, output: $output)->orFail('Stopping '.implode(', ', $services));
+    }
+
+    /**
      * @param (\Closure(string): void)|null $output
      */
     public function down(SiteProject $project, bool $volumes, ?\Closure $output = null): void

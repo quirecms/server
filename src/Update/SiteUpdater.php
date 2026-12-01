@@ -34,6 +34,8 @@ final readonly class SiteUpdater
 {
     private const string PHP = 'php';
 
+    private const string WORKER = 'worker';
+
     /**
      * What a release that touched its site leaves until it's over (in the site's backups folder): how
      * to put the site back, for the agent's next start when a crash or a power cut stopped it.
@@ -556,6 +558,12 @@ final readonly class SiteUpdater
         $migrationsAfter = null;
         try {
             try {
+                // Its jobs wait while it's backed up and its new version's migrations run: none writes
+                // after the backup, or runs the old version's code on the new version's database.
+                // Starting it again starts them too; so does rolling back.
+                $step('Pausing its background jobs');
+                $this->compose->stop($project, [self::WORKER], $operation->output(...));
+
                 $step('Backing it up');
                 $backup = $this->sites->backup($site->name, $project, $what)->orStop('an update needs one to go back to');
                 $operation->line('Backed up to '.$backup);

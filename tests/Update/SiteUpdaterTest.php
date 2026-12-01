@@ -104,6 +104,15 @@ final class SiteUpdaterTest extends RegistryTestCase
     /** @var list<string> Backups restored */
     private array $restored = [];
 
+    /** @var list<string> The services stopped until the next "up" */
+    private array $stopped = [];
+
+    /** @var list<string>|null The services stopped while it was backed up */
+    private ?array $stoppedAtBackup = null;
+
+    /** Whether the site has a worker service */
+    private bool $withWorker = true;
+
     #[\Override]
     protected function setUp(): void
     {
@@ -149,7 +158,14 @@ final class SiteUpdaterTest extends RegistryTestCase
             },
             // A site's container (the image it runs), or its builder (Builders: the BuildKit it was made with)
             'docker container inspect' => fn (array $command): ProcessResult => ScriptedRunner::ok($command, (str_starts_with($command[5], 'quire-buildkit-') ? Builders::BUILDKIT.' true' : $this->running)."\n"),
+            'docker compose stop' => function (array $command): ProcessResult {
+                $this->stopped = \array_slice($command, 9);
+
+                return ScriptedRunner::ok($command);
+            },
             'docker compose up' => function (array $command): ProcessResult {
+                $this->stopped = [];
+
                 if (null !== $this->intentDuringUp && is_file($this->intentFile())) {
                     $this->intentDuringUp = (string) file_get_contents($this->intentFile());
                 }
@@ -176,8 +192,9 @@ final class SiteUpdaterTest extends RegistryTestCase
                 'tar' => ScriptedRunner::ok($command, (string) json_encode(0 === $this->backupExit ? ['complete' => true, 'absent' => []] : ['complete' => false, 'absent' => [['file' => 'media:ab/cd.jpg', 'reason' => 'missing']]])),
                 default => ScriptedRunner::ok($command),
             },
-            'docker compose cp' => static function (array $command): ProcessResult {
+            'docker compose cp' => function (array $command): ProcessResult {
                 // Out of the site: its backup. (Nothing is copied into it.)
+                $this->stoppedAtBackup = $this->stopped;
                 self::assertStringStartsWith('php:', $command[10]);
                 file_put_contents($command[11], 'backup');
 
@@ -233,7 +250,7 @@ final class SiteUpdaterTest extends RegistryTestCase
             $said[] = $step;
         });
 
-        self::assertSame(['Keeping its files as they are, to put them back', 'Changing its files', 'Checking and building the new version (a few minutes; it keeps running meanwhile)', 'Backing it up', 'Starting the new version (a few seconds offline)', 'Checking it'], $said);
+        self::assertSame(['Keeping its files as they are, to put them back', 'Changing its files', 'Checking and building the new version (a few minutes; it keeps running meanwhile)', 'Pausing its background jobs', 'Backing it up', 'Starting the new version (a few seconds offline)', 'Checking it'], $said);
         self::assertSame(self::NEW, $this->running);
         self::assertSame(self::OLD, $this->tags['quire-sites/jane/php-prod:before-update'], 'The image it ran keeps a name: nothing prunes it while the update can be undone.');
         $site = $this->paths->site($this->name);
@@ -241,14 +258,48 @@ final class SiteUpdaterTest extends RegistryTestCase
         self::assertSame('FROM 0.1.1', file_get_contents($site.'/Dockerfile'));
         self::assertSame('{"require": {"quire/core": "^0.1.1"}}', file_get_contents($site.'/composer.json'), 'Its composer.json goes with its lock.');
 
-        // Built while the old version runs; backed up just before it's stopped; checked after.
-        $order = array_values(array_filter($this->runner->keys(), static fn (string $key): bool => \in_array($key, ['docker compose build', 'docker compose up', 'docker compose cp'], true)));
-        self::assertSame(['docker compose build', 'docker compose cp', 'docker compose up'], $order);
+        // Built while the old version runs; its jobs paused, then backed up just before it's stopped; checked after.
+        $order = array_values(array_filter($this->runner->keys(), static fn (string $key): bool => \in_array($key, ['docker compose build', 'docker compose stop', 'docker compose up', 'docker compose cp'], true)));
+        self::assertSame(['docker compose build', 'docker compose stop', 'docker compose cp', 'docker compose up'], $order);
+        self::assertSame([], $this->stopped, 'Its jobs run again with the new version.');
 
         $update = $this->updates->undoable($this->name);
         self::assertNotNull($update);
         self::assertSame([self::OLD, self::NEW, false, 'v0.1.0', 'v0.1.1'], [$update['image_before'], $update['image_after'], $update['migrations_ran'], $update['quire_from'], $update['quire_to']]);
         self::assertSame(['site.update', 'succeeded'], [$this->operations->latest()[0]['action'], $this->operations->latest()[0]['status']]);
+    }
+
+    public function testItsJobsArePausedBeforeItsBackupSoNoneRunsTheOldVersionOnTheNewDatabase(): void
+    {
+        $this->updater()->update($this->plan(), false, 'cli', 'darko', static fn (): null => null);
+
+        self::assertSame(['worker'], $this->stoppedAtBackup, 'Only its worker: the site still answers while it\'s backed up.');
+        self::assertSame([], $this->stopped);
+    }
+
+    public function testASiteWithoutAWorkerHasNoJobsToPause(): void
+    {
+        $this->withWorker = false;
+
+        $this->updater()->update($this->plan(), false, 'cli', 'darko', static fn (): null => null);
+
+        self::assertNotContains('docker compose stop', $this->runner->keys());
+        self::assertSame(self::NEW, $this->running);
+    }
+
+    public function testJobsPausedForABackupThatFailsRunAgain(): void
+    {
+        $this->backupExit = 1;
+
+        try {
+            $this->updater()->update($this->plan(), false, 'cli', 'darko', static fn (): null => null);
+            self::fail('A backup that failed stops the update.');
+        } catch (UpdateFailed) {
+        }
+
+        self::assertContains('docker compose stop', $this->runner->keys());
+        self::assertSame([], $this->stopped, 'Rolling back starts them again.');
+        self::assertSame(self::OLD, $this->running);
     }
 
     public function testRebuildingASiteOnANewerRuntime(): void
@@ -872,8 +923,9 @@ final class SiteUpdaterTest extends RegistryTestCase
             'networks' => ['default' => ['name' => 'jane_default', 'ipam' => ['config' => [['subnet' => (string) $subnets->project]]]], 'quire-link-jane' => ['name' => 'quire-link-jane', 'external' => true]],
             'services' => [
                 'php' => ['image' => 'quire-sites/jane/php-prod', 'build' => $build, 'cap_drop' => ['ALL'], 'security_opt' => ['no-new-privileges=true'], 'mem_limit' => '536870912', 'pids_limit' => 256, 'networks' => ['default' => null, 'quire-link-jane' => ['aliases' => ['edge.jane.example.quire.internal']]]],
+            ] + ($this->withWorker ? [
                 'worker' => ['image' => 'quire-sites/jane/php-prod', 'build' => $build, 'cap_drop' => ['ALL'], 'security_opt' => ['no-new-privileges=true'], 'mem_limit' => '536870912', 'pids_limit' => 256, 'networks' => ['default' => null, 'quire-link-jane' => null]],
-            ],
+            ] : []),
         ];
     }
 }
