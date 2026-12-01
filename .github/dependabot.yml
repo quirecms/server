@@ -24,6 +24,11 @@ updates:
       interval: weekly
     commit-message:
       prefix: "chore"
+    # A new major version of PostgreSQL can't read the data of the one before: servers move to it through
+    # their database upgrade, released with its own steps, never by a changed image tag.
+    ignore:
+      - dependency-name: postgres
+        update-types: ['version-update:semver-major']
   - package-ecosystem: composer
     directory: /
     schedule:

@@ -4,6 +4,10 @@ All notable changes to Quire Server. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Changed
+
+- **A site's background jobs are paused while it's updated, rebuilt or deployed:** its worker stops before the backup and starts again with the new version, or with the old one when the update is rolled back. No job writes after the backup is taken, and none runs the old version's code on a database the new version's migrations changed, e.g. a write that left out a time the database no longer fills in by itself (Quire 0.6). Jobs queued meanwhile run once it starts again. The site keeps answering until the new version starts, as before. Undoing an update pauses them too, until the site's backup from before the update is restored.
+
 ## [0.7.1] - 2026-11-28
 
 Updates reach this release: 0.7.0's image said it was 0.7.0-rc.2, so every update to 0.7.0 was refused and rolled back. 0.7.1 is 0.7.0 with that fixed, on Symfony 8.1.12 and restic 0.20.0, which fix security flaws. It updates only a server on 0.6.0 or later.
