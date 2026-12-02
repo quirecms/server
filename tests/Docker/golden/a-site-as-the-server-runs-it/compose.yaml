@@ -8,6 +8,7 @@ services:
     cap_drop: [ALL]
     mem_limit: 512m
     pids_limit: 256
+    stop_grace_period: 30s
     networks:
       default:
       quire-edge:

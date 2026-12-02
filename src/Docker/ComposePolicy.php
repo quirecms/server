@@ -38,7 +38,7 @@ final readonly class ComposePolicy
         'attach', 'cap_drop', 'command', 'cpu_count', 'cpu_percent', 'cpu_period', 'cpu_quota', 'cpu_rt_period', 'cpu_rt_runtime', 'cpu_shares', 'cpus', 'cpuset',
         'depends_on', 'develop', 'dns', 'dns_opt', 'dns_search', 'domainname', 'entrypoint', 'environment', 'expose', 'extra_hosts', 'healthcheck', 'hostname', 'image', 'init',
         'labels', 'mac_address', 'mem_limit', 'mem_reservation', 'mem_swappiness', 'memswap_limit', 'pids_limit', 'platform', 'profiles', 'pull_policy', 'read_only', 'restart',
-        'scale', 'shm_size', 'stdin_open', 'stop_grace_period', 'stop_signal', 'tmpfs', 'tty', 'ulimits', 'user', 'working_dir', 'secrets', 'configs',
+        'scale', 'shm_size', 'stdin_open', 'stop_signal', 'tmpfs', 'tty', 'ulimits', 'user', 'working_dir', 'secrets', 'configs',
     ];
 
     /**
@@ -48,7 +48,7 @@ final readonly class ComposePolicy
      */
     private const array CHECKED_SERVICE_KEYS = [
         'annotations', 'build', 'blkio_config', 'cap_add', 'cgroup', 'deploy', 'env_file', 'ipc', 'isolation', 'label_file', 'logging', 'network_mode', 'networks', 'oom_kill_disable', 'oom_score_adj',
-        'pid', 'ports', 'post_start', 'pre_stop', 'runtime', 'security_opt', 'userns_mode', 'uts', 'volumes',
+        'pid', 'ports', 'post_start', 'pre_stop', 'runtime', 'security_opt', 'stop_grace_period', 'userns_mode', 'uts', 'volumes',
     ];
 
     /**
@@ -79,6 +79,13 @@ final readonly class ComposePolicy
      * locked memory or niceness above the others' on a shared machine.
      */
     public const array ULIMITS = ['nofile', 'nproc', 'core', 'stack'];
+
+    /**
+     * The longest a service may take to stop ("stop_grace_period"): 2 minutes. The server stops a
+     * site's services for its updates and restores, and waits for them (5 minutes at most): a site
+     * can't hold one of them up for longer than this.
+     */
+    public const int MAX_STOP_GRACE_SECONDS = 120;
 
     /** Service settings no site may use */
     private const array FORBIDDEN_SERVICE_KEYS = [
@@ -460,6 +467,14 @@ final readonly class ComposePolicy
             $violations[] = \sprintf('"pids_limit" (1 to %d) is missing: every service has a limit on its processes.', self::MAX_PIDS);
         }
 
+        if (\array_key_exists('stop_grace_period', $service)) {
+            $grace = self::seconds($service['stop_grace_period']);
+
+            if (null === $grace || $grace > self::MAX_STOP_GRACE_SECONDS) {
+                $violations[] = \sprintf('"stop_grace_period: %s": at most %d seconds.', $this->string($service['stop_grace_period']), self::MAX_STOP_GRACE_SECONDS);
+            }
+        }
+
         foreach (['scale' => $service['scale'] ?? null, 'deploy.replicas' => $deploy['replicas'] ?? null] as $key => $count) {
             if (is_numeric($count) && (int) $count > 1) {
                 $violations[] = \sprintf('"%s: %d": a site runs one container of each service.', $key, (int) $count);
@@ -745,6 +760,22 @@ final readonly class ComposePolicy
     private function true(mixed $value): bool
     {
         return true === $value || 1 === $value || (\is_string($value) && \in_array(strtolower(trim($value)), ['true', '1', 'yes', 'y', 'on'], true));
+    }
+
+    /**
+     * A duration as Compose prints it (Go's: "30s", "1m30s", "1.5s", "500ms"), in seconds; null when it
+     * isn't one.
+     */
+    public static function seconds(mixed $duration): ?float
+    {
+        if (!\is_string($duration) || 1 !== preg_match('/^(?:\d+(?:\.\d+)?(?:h|m|s|ms|us|µs|ns))+\z/u', $duration)) {
+            return null;
+        }
+
+        $units = ['h' => 3600, 'm' => 60, 's' => 1, 'ms' => 1e-3, 'us' => 1e-6, 'µs' => 1e-6, 'ns' => 1e-9];
+        preg_match_all('/(\d+(?:\.\d+)?)(h|ms|m|s|us|µs|ns)/u', $duration, $parts, \PREG_SET_ORDER);
+
+        return array_sum(array_map(static fn (array $part): float => (float) $part[1] * $units[$part[2]], $parts));
     }
 
     private function false(mixed $value): bool

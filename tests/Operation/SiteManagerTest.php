@@ -186,7 +186,7 @@ final class SiteManagerTest extends RegistryTestCase
         self::assertStringContainsString('${QUIRE_DATABASE_PASSWORD}', $override, 'It names the variable…');
         // On its own link: the front door finds it there by its domains, PostgreSQL is there,
         // and the front door's address is the only proxy it trusts
-        /** @var array{services: array{php: array{networks: mixed, environment: array<string, mixed>}, worker: array{networks: mixed}}, networks: array<string, mixed>} $written */
+        /** @var array{services: array{php: array{networks: mixed, environment: array<string, mixed>}, worker: array{networks: mixed, stop_grace_period?: string}}, networks: array<string, mixed>} $written */
         $written = Yaml::parse($override, Yaml::PARSE_CUSTOM_TAGS);
         $link = 'quire-link-'.$this->name->value;
         self::assertSame([
@@ -198,6 +198,8 @@ final class SiteManagerTest extends RegistryTestCase
             'proxies' => '10.72.0.2',
             // 4 PHP threads, not FrankenPHP's 2 a CPU
             'threads' => 'num 4',
+            // Time for the worker to finish its job when it's stopped
+            'grace' => '30s',
         ], [
             'php' => $written['services']['php']['networks'] ?? null,
             'worker' => $written['services']['worker']['networks'] ?? null,
@@ -205,6 +207,7 @@ final class SiteManagerTest extends RegistryTestCase
             'own' => $written['networks']['default'] ?? null,
             'proxies' => $written['services']['php']['environment']['SYMFONY_TRUSTED_PROXIES'] ?? null,
             'threads' => $written['services']['php']['environment']['FRANKENPHP_WORKER_CONFIG'] ?? null,
+            'grace' => $written['services']['worker']['stop_grace_period'] ?? null,
         ]);
         self::assertDoesNotMatchRegularExpression('/\bquire-(edge|data)\b/', $override, 'None of the networks all sites shared.');
         self::assertStringNotContainsString('private_ranges', $override);
