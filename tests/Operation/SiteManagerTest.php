@@ -108,6 +108,7 @@ final class SiteManagerTest extends RegistryTestCase
                 return self::ok($command, '');
             },
             'docker compose down' => static fn (array $command): ProcessResult => self::ok($command, "Removed\n"),
+            'docker compose stop' => static fn (array $command): ProcessResult => self::ok($command, "Stopped\n"),
             // Each site's own BuildKit (Builders), created on the gate's trusted socket
             'docker container inspect' => fn (array $command): ProcessResult => isset($this->builders[self::argument($command, 5)]) ? self::ok($command, $this->builders[self::argument($command, 5)].' true') : new ProcessResult(self::strings($command), 1, '', 'Error: No such container'),
             'docker container run' => function (array $command): ProcessResult {
@@ -495,7 +496,7 @@ final class SiteManagerTest extends RegistryTestCase
         self::assertTrue($this->databases->exists($this->name));
 
         // Its data restored, streamed in; never installed afresh.
-        $consoles = array_map(static fn (array $command): string => $command[12] ?? '', array_filter($this->commands, static fn (array $command): bool => 'exec' === ($command[8] ?? null)));
+        $consoles = $this->consoles();
         self::assertContains('quire:restore', $consoles);
         self::assertNotContains('quire:install', $consoles);
         self::assertSame([$this->name->value, $this->name->value], array_values($this->frontDoor->all()));
@@ -503,6 +504,27 @@ final class SiteManagerTest extends RegistryTestCase
         // Checked, built and started with the server's override, like any site
         self::assertSame(['config', 'build', 'config', 'up'], \array_slice(array_values(array_filter(array_map(static fn (array $command): string => $command[8] ?? '', $this->commands()), static fn (string $sub): bool => \in_array($sub, ['config', 'build', 'up'], true))), 0, 4));
         self::assertStringContainsString('quire-link-'.$this->name->value, (string) file_get_contents($directory.'/compose.server.yaml'), 'On its own link.');
+    }
+
+    public function testARestoreAsANewSiteRestoresWithNothingOfItRunning(): void
+    {
+        [$code, $backup] = $this->backedUpSite();
+
+        $this->manager()->restoreAsNew($this->name, $this->request()->domains, $code, $backup, [], 'cli', 'darko', static fn (): null => null);
+
+        $compose = array_values(array_filter($this->commands(), static fn (array $command): bool => \in_array($command[8], ['up', 'stop', 'run', 'exec'], true)));
+        $steps = array_map(static fn (array $command): string => $command[8].' '.implode(' ', match ($command[8]) {
+            'up' => array_values(array_filter(\array_slice($command, (int) array_search('--no-build', $command, true) + 1), static fn (string $part): bool => !str_starts_with($part, '--'))),
+            'stop' => \array_slice($command, 9),
+            default => [self::asExec($command)[12] ?? ''],
+        }), $compose);
+        $restore = (int) array_search('run quire:restore', $steps, true);
+        // Its web container for its checks, then stopped: the backup is restored with nothing of it running
+        self::assertSame(['up php', 'stop worker php', 'run quire:restore', 'up '], \array_slice(array_values(array_filter($steps, static fn (string $step): bool => !str_starts_with($step, 'exec'))), 0, 4));
+        self::assertSame('stop worker php', $steps[$restore - 1], 'Nothing of it ran on its database while it was replaced.');
+        $run = $compose[$restore];
+        self::assertSame('QUIRE_SKIP_MIGRATIONS=1', $run[(int) array_search('-e', $run, true) + 1], 'Migrations run when it starts, on the restored database.');
+        self::assertSame('php', self::asExec($run)[10]);
     }
 
     public function testARestoredCopysGoogleAnalyticsIsOff(): void
@@ -680,7 +702,7 @@ final class SiteManagerTest extends RegistryTestCase
         self::assertSame(Site::RUNNING, $site->status);
         $git = new SiteGit($this->connection, $this->schema)->of($this->name);
         self::assertSame(['https://example.com/jane.git', 'main', $commit, true], [$git['repository']->url ?? null, $git['repository']->branch ?? null, $git['deployed'] ?? null, $git['poll'] ?? null]);
-        self::assertContains('quire:restore', array_map(static fn (array $command): string => $command[12] ?? '', $this->commands));
+        self::assertContains('quire:restore', $this->consoles());
 
         // Removed, its deploy key (which reads its repository) and its Git settings go with it.
         new Filesystem()->dumpFile($this->paths->keys($this->name).'/id_ed25519', 'its key');
@@ -1392,7 +1414,7 @@ final class SiteManagerTest extends RegistryTestCase
         } catch (ContractNotKept) {
         }
 
-        self::assertNotContains('quire:restore', array_map(static fn (array $command): string => $command[12] ?? '', $this->commands), 'Its backup is never read by a server that doesn\'t know it.');
+        self::assertNotContains('quire:restore', $this->consoles(), 'Its backup is never read by a server that doesn\'t know it.');
         self::assertFalse($this->databases->exists($this->name));
         self::assertSame([], $this->frontDoor->all());
         self::assertSame(Site::REMOVED, $this->registry->get($this->name)?->status);
@@ -1666,7 +1688,8 @@ final class SiteManagerTest extends RegistryTestCase
         // Every Docker command goes through the gate: a site's on its own socket (but putting an adopted
         // site back as it was), the agent's own on the trusted one.
         if ('docker' === $command[0]) {
-            $site = ('compose' === $command[1] && !str_ends_with($command[5], '.before-server')) || 'buildx' === $command[1];
+            // A one-off container left by a restore cut short is removed on the site's own socket too
+            $site = ('compose' === $command[1] && !str_ends_with($command[5], '.before-server')) || 'buildx' === $command[1] || ('rm' === $command[2] && str_ends_with(end($command), '-oneoff'));
             self::assertTrue($site ? GateFixture::isSite($env, $this->root, $this->name->value) : GateFixture::TRUSTED === ($env['DOCKER_HOST'] ?? null), implode(' ', $command));
         }
 
@@ -1676,6 +1699,16 @@ final class SiteManagerTest extends RegistryTestCase
             // Its own settings, or (putting an adopted site back) the copy of those it had before.
             self::assertContains($command[5], [$this->paths->site($this->name).'/prod.env', $this->paths->site($this->name).'/prod.env.before-server']);
             self::assertSame(['--project-directory', $this->paths->site($this->name), '--env-file', $command[5], '--project-name', $this->name->value], \array_slice($command, 2, 6));
+        }
+
+        // A one-off container (a restore's): removed after, none of the service's network aliases (the
+        // front door mustn't reach it), nothing else started for it. It answers as the service would.
+        if ('docker' === $command[0] && 'compose' === $command[1] && 'run' === $command[8] && !isset($this->script['docker compose run'])) {
+            self::assertSame(['--rm', '--no-deps', '-T', '--name', $this->name->value.'-php-oneoff'], \array_slice($command, 9, 5));
+            self::assertNotContains('--use-aliases', $command);
+            self::assertNotContains('--service-ports', $command);
+
+            return ($this->script['docker compose exec'])(self::asExec($command));
         }
 
         $key = match (true) {
@@ -1734,14 +1767,39 @@ final class SiteManagerTest extends RegistryTestCase
     }
 
     /**
-     * @return list<string> The site's console commands run so far, e.g. "quire:restore"
+     * @return list<string> The site's console commands run so far, e.g. "quire:restore", in its running
+     *                      containers or in one-off ones
      */
     private function consoles(): array
     {
         /** @var list<list<string>> $commands Run since the last reset (a property: written by respond()) */
         $commands = $this->commands;
+        $consoles = array_filter($commands, static fn (array $command): bool => 'compose' === ($command[1] ?? null) && \in_array($command[8] ?? null, ['exec', 'run'], true));
 
-        return array_values(array_map(static fn (array $command): string => $command[12] ?? '', array_filter($commands, static fn (array $command): bool => 'exec' === ($command[8] ?? null))));
+        return array_values(array_map(static fn (array $command): string => self::asExec($command)[12] ?? '', $consoles));
+    }
+
+    /**
+     * "docker compose … run --rm --no-deps -T [-e NAME=value …] <service> <command…>" as the same command
+     * in the service's running container ("exec -T <service> <command…>"); any other command as it is.
+     *
+     * @param list<string> $command
+     *
+     * @return list<string>
+     */
+    private static function asExec(array $command): array
+    {
+        if ('run' !== ($command[8] ?? null)) {
+            return $command;
+        }
+
+        $i = 9;
+
+        while ($i < \count($command) && str_starts_with($command[$i], '-')) {
+            $i += \in_array($command[$i], ['-e', '--name'], true) ? 2 : 1;
+        }
+
+        return [...\array_slice($command, 0, 8), 'exec', '-T', ...\array_slice($command, $i)];
     }
 
     /** A skeleton with the files a Quire site's folder has (a restore checks for them) */

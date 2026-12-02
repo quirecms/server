@@ -75,7 +75,7 @@ final class GateTest extends TestCase
             'networks' => [
                 // Its own link only: Compose's own aliases (the service's name and its
                 // container's), and its domains', where the front door finds it
-                'quire-link-jane' => ['aliases' => ['edge.jane.example.quire.internal', 'edge.www.jane.example.quire.internal', 'jane-php-1', 'jane-worker-1', 'php', 'worker']],
+                'quire-link-jane' => ['aliases' => ['edge.jane.example.quire.internal', 'edge.www.jane.example.quire.internal', 'jane-php-1', 'jane-php-oneoff', 'jane-worker-1', 'jane-worker-oneoff', 'php', 'worker']],
             ],
             'builders' => ['quire-buildkit-jane'],
             // Where its networks' addresses must be: its project's /27 (the gate refuses any other)
@@ -87,7 +87,7 @@ final class GateTest extends TestCase
     {
         $scope = $this->gate()->scope($this->project('demo', Site::OWN_DATABASE));
 
-        self::assertSame(['quire-link-demo' => ['aliases' => ['demo-php-1', 'edge.demo.example.quire.internal', 'edge.www.demo.example.quire.internal', 'php']]], $scope['networks'] ?? null, 'Its php for the front door; its worker stays off: it reaches no PostgreSQL there.');
+        self::assertSame(['quire-link-demo' => ['aliases' => ['demo-php-1', 'demo-php-oneoff', 'edge.demo.example.quire.internal', 'edge.www.demo.example.quire.internal', 'php']]], $scope['networks'] ?? null, 'Its php for the front door; its worker stays off: it reaches no PostgreSQL there.');
     }
 
     public function testEachOperationHasTheScopeWrittenAndTheSitesOwnDockerConfiguration(): void

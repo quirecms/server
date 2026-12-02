@@ -44,6 +44,8 @@ final readonly class SiteManager
 {
     private const string PHP = 'php';
 
+    private const string WORKER = 'worker';
+
     /** A site restored as a new one sends no email (the default) */
     public const string MAILER_NONE = 'none';
 
@@ -373,11 +375,9 @@ final readonly class SiteManager
                     $this->ensureOwnStorage(SiteFiles::storageOutside($about['storage']), $sharedStorage, $operation, $say);
                 }
 
-                $this->compose->up($project, $operation->output(...));
-
                 $step('Restoring its database and files from the backup');
-                $this->compose->exec($project, self::PHP, ['bin/console', 'quire:restore', '-', '--force', '--no-interaction'], $operation->output(...), 3600, $backup)->orFail('Restoring the backup');
-                $this->restoreDatabase($name, $project, $backup, $operation->output(...));
+                $this->restoreOffline($name, $project, $backup, $operation->output(...));
+                $this->compose->up($project, $operation->output(...));
 
                 if (!$keepAnalytics) {
                     $this->analyticsOff($project, $about, $operation, $say);
@@ -1315,6 +1315,24 @@ final readonly class SiteManager
         $lines = array_values(array_filter(array_map(static fn (string $line): string => BackupManifest::shown(trim($line)), explode("\n", $said)), static fn (string $line): bool => '' !== $line && !str_starts_with($line, '[OK]')));
 
         return \sprintf("Its manifest doesn't say which files (%s); quire:backup said:\n%s", $unread ?? 'none', [] === $lines ? '(nothing)' : implode("\n", \array_slice($lines, 0, BackupManifest::LISTED)));
+    }
+
+    /**
+     * Restores a backup of the site with nothing of it running: its web container and its worker are
+     * stopped first, so no request or job writes into a database being replaced (or runs on half of
+     * it). Quire's data and files are restored by quire:restore in a container of its own, made from the
+     * php service (its image: the version the site goes back to), the backup streamed in; then the rest
+     * of its database. The site is left stopped: the front door tells visitors it's unavailable until
+     * the caller starts it ("up", whose start runs the migrations the backup needs).
+     *
+     * @param (\Closure(string): void)|null $output
+     */
+    public function restoreOffline(SiteName $name, SiteProject $project, string $backup, ?\Closure $output = null): void
+    {
+        $this->compose->stop($project, [self::WORKER, self::PHP], $output);
+        // Without the migrations its entrypoint runs: they'd change the database before it's replaced
+        $this->compose->run($project, self::PHP, ['bin/console', 'quire:restore', '-', '--force', '--no-interaction'], ['QUIRE_SKIP_MIGRATIONS' => '1'], $output, 3600, $backup)->orFail('Restoring the backup');
+        $this->restoreDatabase($name, $project, $backup, $output);
     }
 
     /**

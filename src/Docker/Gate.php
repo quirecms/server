@@ -301,7 +301,8 @@ final readonly class Gate
      *     volumes): Compose's names. Sites' names nest ("jane", "jane-blog"): the longest prefix wins;
      *   - its images are "quire-sites/<project>/…", which no other site may use;
      *   - on the server's shared networks, only the aliases Compose gives its containers there (the
-     *     service's name and the container's) and those the policy allows (its domains');
+     *     service's name and the container's, and its one-off container's: Compose::run) and those the
+     *     policy allows (its domains');
      *   - its BuildKit builder, which it may only reach to build (Builders);
      *   - its addresses: each network it creates names a subnet inside its project's /27.
      *
@@ -316,7 +317,7 @@ final readonly class Gate
             $aliases = [];
 
             foreach ($services as $service => $allowed) {
-                array_push($aliases, $service, $name.'-'.$service.'-1', ...$allowed);
+                array_push($aliases, $service, $name.'-'.$service.'-1', Compose::oneOff($name, $service), ...$allowed);
             }
 
             if ([] !== $aliases) {

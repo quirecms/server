@@ -304,6 +304,50 @@ final readonly class Compose
     }
 
     /**
+     * Runs a command in a container of its own, made for it from one of the site's services (its image,
+     * user, volumes, networks and limits) and removed after: for work the service's running containers
+     * must not be up for, e.g. a restore. The configuration is checked first, as for "up". It gets none
+     * of the service's network aliases (no "--use-aliases"): the front door can't find it, and no
+     * visitor reaches it. Nothing else of the site is started for it ("--no-deps"). Its name is fixed
+     * (oneOff()): Docker gives a container its name as an alias on every network it joins, and the gate
+     * allows a site only the names its scope lists on the server's shared networks (Gate::scope). One
+     * left by a run cut short is removed first, so a site runs one at a time: call it only under the
+     * site's lock (SiteLock), or the removal stops another caller's run.
+     *
+     * @param list<string>                  $command
+     * @param array<string, string>         $env     Set in the container, beside the service's own
+     * @param (\Closure(string): void)|null $output
+     */
+    public function run(SiteProject $project, string $service, array $command, array $env = [], ?\Closure $output = null, float $timeout = 600, ?string $inputFile = null): ProcessResult
+    {
+        $this->check($project);
+        $variables = [];
+
+        foreach ($env as $name => $value) {
+            if (1 !== preg_match('/^[A-Z_][A-Z0-9_]*\z/', $name)) {
+                throw new \InvalidArgumentException(\sprintf('"%s" isn\'t a variable\'s name.', $name));
+            }
+
+            $variables[] = '-e';
+            $variables[] = $name.'='.$value;
+        }
+
+        $name = self::oneOff($project->name(), $service);
+        $this->runner->run(['docker', 'container', 'rm', '--force', $name], $this->gate->site($project), timeout: 120);
+
+        return $this->compose($project, ['run', '--rm', '--no-deps', '-T', '--name', $name, ...$variables, $service, ...$command], timeout: $timeout, output: $output, inputFile: $inputFile);
+    }
+
+    /**
+     * The name of a service's one-off container (run()), e.g. "jane-php-oneoff": inside the site's
+     * prefix, and no name Compose gives its service's own containers ("jane-php-1").
+     */
+    public static function oneOff(string $project, string $service): string
+    {
+        return $project.'-'.$service.'-oneoff';
+    }
+
+    /**
      * Copies a file out of one of the site's containers: a plain file only. Docker copies a link as a
      * link, and the site makes its own files: one pointing at "/srv/quire/sites/<other>/prod.env" would
      * then be the agent's to read, as root, wherever this copy is used (a backup is streamed back into
