@@ -154,6 +154,7 @@ final class SiteUpdaterTest extends RegistryTestCase
             'docker buildx prune' => static fn (array $command): ProcessResult => ScriptedRunner::ok($command),
             'docker container stop' => static fn (array $command): ProcessResult => ScriptedRunner::ok($command),
             'docker container ls' => static fn (array $command): ProcessResult => ScriptedRunner::ok($command),
+            'docker container rm' => static fn (array $command): ProcessResult => ScriptedRunner::failed($command, "Error response from daemon: No such container\n"),
             'docker compose build' => function (array $command): ProcessResult {
                 $this->intentAtBuild = is_file($this->intentFile());
 
@@ -199,7 +200,9 @@ final class SiteUpdaterTest extends RegistryTestCase
             },
             // A one-off container of a service (a restore's): removed after, none of its network aliases, nothing else started
             'docker compose run' => function (array $command, ?string $directory, ?string $inputFile): ProcessResult {
-                self::assertSame(['--rm', '--no-deps', '-T', '-e', 'QUIRE_SKIP_MIGRATIONS=1', 'php', 'bin/console', 'quire:restore'], \array_slice($command, 9, 8));
+                // Named as the gate allows its alias on the site's link (Gate::scope)
+                self::assertSame(['--rm', '--no-deps', '-T', '--name', 'jane-php-oneoff', '-e', 'QUIRE_SKIP_MIGRATIONS=1', 'php', 'bin/console', 'quire:restore'], \array_slice($command, 9, 10));
+                self::assertSame(['docker', 'container', 'rm', '--force', 'jane-php-oneoff'], $this->runner->runs[\count($this->runner->runs) - 2]['command'] ?? null, 'One a run cut short left is removed first.');
                 self::assertNotContains('--use-aliases', $command);
                 $this->oneOffs[] = $this->stopped;
 

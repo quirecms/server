@@ -308,7 +308,11 @@ final readonly class Compose
      * user, volumes, networks and limits) and removed after: for work the service's running containers
      * must not be up for, e.g. a restore. The configuration is checked first, as for "up". It gets none
      * of the service's network aliases (no "--use-aliases"): the front door can't find it, and no
-     * visitor reaches it. Nothing else of the site is started for it ("--no-deps").
+     * visitor reaches it. Nothing else of the site is started for it ("--no-deps"). Its name is fixed
+     * (oneOff()): Docker gives a container its name as an alias on every network it joins, and the gate
+     * allows a site only the names its scope lists on the server's shared networks (Gate::scope). One
+     * left by a run cut short is removed first, so a site runs one at a time: call it only under the
+     * site's lock (SiteLock), or the removal stops another caller's run.
      *
      * @param list<string>                  $command
      * @param array<string, string>         $env     Set in the container, beside the service's own
@@ -328,7 +332,19 @@ final readonly class Compose
             $variables[] = $name.'='.$value;
         }
 
-        return $this->compose($project, ['run', '--rm', '--no-deps', '-T', ...$variables, $service, ...$command], timeout: $timeout, output: $output, inputFile: $inputFile);
+        $name = self::oneOff($project->name(), $service);
+        $this->runner->run(['docker', 'container', 'rm', '--force', $name], $this->gate->site($project), timeout: 120);
+
+        return $this->compose($project, ['run', '--rm', '--no-deps', '-T', '--name', $name, ...$variables, $service, ...$command], timeout: $timeout, output: $output, inputFile: $inputFile);
+    }
+
+    /**
+     * The name of a service's one-off container (run()), e.g. "jane-php-oneoff": inside the site's
+     * prefix, and no name Compose gives its service's own containers ("jane-php-1").
+     */
+    public static function oneOff(string $project, string $service): string
+    {
+        return $project.'-'.$service.'-oneoff';
     }
 
     /**

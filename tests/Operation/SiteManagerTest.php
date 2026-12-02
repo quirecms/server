@@ -1688,7 +1688,8 @@ final class SiteManagerTest extends RegistryTestCase
         // Every Docker command goes through the gate: a site's on its own socket (but putting an adopted
         // site back as it was), the agent's own on the trusted one.
         if ('docker' === $command[0]) {
-            $site = ('compose' === $command[1] && !str_ends_with($command[5], '.before-server')) || 'buildx' === $command[1];
+            // A one-off container left by a restore cut short is removed on the site's own socket too
+            $site = ('compose' === $command[1] && !str_ends_with($command[5], '.before-server')) || 'buildx' === $command[1] || ('rm' === $command[2] && str_ends_with(end($command), '-oneoff'));
             self::assertTrue($site ? GateFixture::isSite($env, $this->root, $this->name->value) : GateFixture::TRUSTED === ($env['DOCKER_HOST'] ?? null), implode(' ', $command));
         }
 
@@ -1703,7 +1704,7 @@ final class SiteManagerTest extends RegistryTestCase
         // A one-off container (a restore's): removed after, none of the service's network aliases (the
         // front door mustn't reach it), nothing else started for it. It answers as the service would.
         if ('docker' === $command[0] && 'compose' === $command[1] && 'run' === $command[8] && !isset($this->script['docker compose run'])) {
-            self::assertSame(['--rm', '--no-deps', '-T'], \array_slice($command, 9, 3));
+            self::assertSame(['--rm', '--no-deps', '-T', '--name', $this->name->value.'-php-oneoff'], \array_slice($command, 9, 5));
             self::assertNotContains('--use-aliases', $command);
             self::assertNotContains('--service-ports', $command);
 
@@ -1795,7 +1796,7 @@ final class SiteManagerTest extends RegistryTestCase
         $i = 9;
 
         while ($i < \count($command) && str_starts_with($command[$i], '-')) {
-            $i += '-e' === $command[$i] ? 2 : 1;
+            $i += \in_array($command[$i], ['-e', '--name'], true) ? 2 : 1;
         }
 
         return [...\array_slice($command, 0, 8), 'exec', '-T', ...\array_slice($command, $i)];
