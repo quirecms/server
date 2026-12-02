@@ -61,11 +61,12 @@ worker_stops() { inside "docker events --since $2 --until \$(date +%s) --filter 
 # its time limit.)
 # The site's containers starting and dying since a time: "<nanoseconds> <name> start|die", one a line
 site_events() { inside "docker events --since $2 --until \$(date +%s) --filter type=container --filter label=com.docker.compose.project=$1 --filter event=start --filter event=die --format '{{.TimeNano}} {{.Actor.Attributes.name}} {{.Action}}'"; }
-# A restore ran in a one-off container ("<site>-php-run-…") while neither the site's web container nor
-# its worker ran: both stopped before it started, and neither started before it ended
-restored_offline() { awk -v site="$2" '$2 == site "-php-1" || $2 == site "-worker-1" { up[$2] = $3 == "start"; if (inside && $3 == "start") bad = 1 } index($2, site "-php-run-") == 1 { if ($3 == "start") { runs++; inside = 1; if (up[site "-php-1"] || up[site "-worker-1"]) bad = 1 } else inside = 0 } BEGIN { up[site "-php-1"] = 1; up[site "-worker-1"] = 1 } END { exit !(runs > 0 && !bad) }' "$1"; }
-# What the front door answers for the site, every 0.3 s, into /root/probes.log, until stop_probing
-probe() { inside "nohup sh -c 'while :; do curl -sk $resolve -o /dev/null -w \"%{http_code}\\n\" --max-time 5 https://jane.test/; sleep 0.3; done' > /root/probes.log 2>&1 & echo \$! > /root/probes.pid"; }
+# A restore ran in the site's one-off container ("<site>-php-oneoff") while neither its web container
+# nor its worker ran: both stopped before it started, and neither started before it ended
+restored_offline() { awk -v php="$2-php-1" -v worker="$2-worker-1" -v oneoff="$2-php-oneoff" 'BEGIN { up[php] = 1; up[worker] = 1 } ($2 == php || $2 == worker) { up[$2] = ($3 == "start"); if (during && $3 == "start") bad = 1 } $2 == oneoff { if ($3 == "start") { runs++; during = 1; if (up[php] || up[worker]) bad = 1 } else during = 0 } END { exit !(runs > 0 && !bad) }' "$1"; }
+# What the front door answers for the site, every 0.3 s, into /root/probes.log, until stop_probing. It
+# holds a request up to 10 s while the site is down (lb_try_duration), then says it's unavailable (503).
+probe() { inside "nohup sh -c 'while :; do curl -sk $resolve -o /dev/null -w \"%{http_code}\\n\" --max-time 30 https://jane.test/; sleep 0.3; done' > /root/probes.log 2>&1 & echo \$! > /root/probes.pid"; }
 stop_probing() { inside 'kill $(cat /root/probes.pid) 2>/dev/null; sort /root/probes.log | uniq -c'; }
 stopped_by_itself() { awk '$2 == "kill" && !sent { sent = $1 } $2 == "die" { dies++; if ($3 != 0 || (sent && $1 - sent > 5e9)) bad = 1; sent = 0 } END { exit !(dies > 0 && !bad) }' "$1"; }
 # The names of the image a container runs. Its Config.Image is no name since YorvoGate 0.3: the gate
@@ -796,7 +797,7 @@ stop_probing > "$logs"/undo-probes.log
 site_events jane "$since" > "$logs"/undo-events.log
 sed 's/^/    /' "$logs"/undo-probes.log
 check 'undoing it restores its backup with nothing of the site running' "said $logs/undo.log 'with the site stopped' && restored_offline $logs/undo-events.log jane"
-check 'meanwhile visitors get "back in a moment", never an error of the site' "grep -q ' 503\$' $logs/undo-probes.log && ! grep -vqE ' (200|503)\$' $logs/undo-probes.log"
+check 'meanwhile visitors wait, or get "back in a moment": never an error of the site' "grep -q ' 200\$' $logs/undo-probes.log && ! grep -vqE ' (200|503)\$' $logs/undo-probes.log"
 check 'undoing it puts the older version back' "grep -q 'as it was before its update' $logs/undo.log && inside 'grep -A1 \"\\\"name\\\": \\\"symfony/yaml\\\"\" /srv/quire/sites/jane/composer.lock' | grep -q '\"v8.1.0\"' && [ \"\$(inside \"curl -sk $resolve -o /dev/null -w '%{http_code}' https://jane.test/\")\" = 200 ]"
 
 # A runtime image not signed by Quire's runtime workflow (a tag that never is): nothing is built on it.
