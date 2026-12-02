@@ -67,6 +67,10 @@ final class ComposePolicyTest extends TestCase
         // Swap is memory too (the gate refuses the same from YorvoGate 0.4 on)
         yield 'unlimited swap' => [['services' => ['php' => ['memswap_limit' => '-1']]], '"memswap_limit: -1": unlimited swap isn\'t allowed'];
         yield 'more swap than twice the memory' => [['services' => ['php' => ['memswap_limit' => (string) (3 << 30)]]], '"memswap_limit: 3221225472": between "mem_limit" (1073741824) and twice it.'];
+        // A service that takes long to stop would hold the server's updates and restores up
+        yield 'a stop grace period over 2 minutes' => [['services' => ['worker' => ['stop_grace_period' => '2m1s']]], '"stop_grace_period: 2m1s": at most 120 seconds.'];
+        yield 'a stop grace period in hours' => [['services' => ['php' => ['stop_grace_period' => '1h0m0s']]], '"stop_grace_period: 1h0m0s": at most 120 seconds.'];
+        yield 'a stop grace period that isn\'t a duration' => [['services' => ['worker' => ['stop_grace_period' => '30 seconds']]], '"stop_grace_period: 30 seconds": at most 120 seconds.'];
         yield 'less than the memory' => [['services' => ['php' => ['memswap_limit' => (string) (512 << 20)]]], 'between "mem_limit" (1073741824) and twice it.'];
         yield 'real-time priority' => [['services' => ['php' => ['ulimits' => ['rtprio' => 99]]]], '"ulimits: rtprio": only nofile, nproc, core, stack may be set.'];
         yield 'locked memory' => [['services' => ['php' => ['ulimits' => ['memlock' => -1]]]], '"ulimits: memlock"'];
@@ -159,6 +163,18 @@ final class ComposePolicyTest extends TestCase
 
         self::assertNotSame([], $violations);
         self::assertStringContainsString($expected, implode("\n", $violations));
+    }
+
+    public function testAStopGracePeriodUpToTwoMinutesIsAllowed(): void
+    {
+        foreach (['2m0s', '120s', '1m30s', '1.5s', '500ms'] as $grace) {
+            self::assertSame([], $this->violations(array_replace_recursive($this->site(), ['services' => ['worker' => ['stop_grace_period' => $grace]]])), $grace);
+        }
+
+        self::assertSame(90.0, ComposePolicy::seconds('1m30s'));
+        self::assertSame(0.5, ComposePolicy::seconds('500ms'));
+        self::assertNull(ComposePolicy::seconds(30));
+        self::assertNull(ComposePolicy::seconds(''));
     }
 
     public function testSwapUpToTwiceTheMemoryIsAllowed(): void
@@ -405,6 +421,7 @@ final class ComposePolicyTest extends TestCase
                     'cap_drop' => ['ALL'],
                     'mem_limit' => '536870912',
                     'pids_limit' => 256,
+                    'stop_grace_period' => '30s',
                     'volumes' => [['type' => 'volume', 'source' => 'storage_data', 'target' => '/app/storage', 'volume' => []]],
                 ],
             ],

@@ -54,6 +54,12 @@ explain() {
 	done
 }
 inside() { docker exec "$dind" sh -c "$1"; }
+# A container's stops since a time (Unix seconds): "<nanoseconds> kill|die <exit code>", one a line
+worker_stops() { inside "docker events --since $2 --until \$(date +%s) --filter container=$1 --filter event=kill --filter event=die --format '{{.TimeNano}} {{.Action}} {{index .Actor.Attributes \"exitCode\"}}'"; }
+# Each stop ended by itself (its job finished, PHP's pcntl), not by Docker's kill after its grace period:
+# exit 0, within 5 s of the stop signal; and there was one. (A worker may also exit 0 unasked, e.g. at
+# its time limit.)
+stopped_by_itself() { awk '$2 == "kill" && !sent { sent = $1 } $2 == "die" { dies++; if ($3 != 0 || (sent && $1 - sent > 5e9)) bad = 1; sent = 0 } END { exit !(dies > 0 && !bad) }' "$1"; }
 # The names of the image a container runs. Its Config.Image is no name since YorvoGate 0.3: the gate
 # names the checked image to Docker by its ID ("<repository>@<ID>", or the ID on the classic store).
 image_names() { inside "docker image inspect --format '{{join .RepoTags \" \"}}' \$(docker inspect --format '{{.Image}}' $1)"; }
@@ -765,7 +771,10 @@ check 'it runs an older symfony/yaml' "inside 'grep -A1 \"\\\"name\\\": \\\"symf
 check 'the audit finds its vulnerability' "inside 'quire-server site:audit jane 2>&1' | grep -q 'symfony/yaml'"
 inside 'quire-server site:update jane --dry-run 2>&1' | tee "$logs"/plan.log | sed 's/^/    /'
 check 'the plan shows the update fixes it, and changes nothing' "grep -q 'Fixes symfony/yaml' $logs/plan.log && grep -q 'Nothing changed' $logs/plan.log && inside 'grep -A1 \"\\\"name\\\": \\\"symfony/yaml\\\"\" /srv/quire/sites/jane/composer.lock' | grep -q '\"v8.1.0\"'"
+since=$(inside 'date +%s')
 inside 'quire-server site:update jane --yes 2>&1' | tee "$logs"/update.log | sed 's/^/    /'
+worker_stops jane-worker-1 "$since" > "$logs"/worker-stops.log
+check 'its worker, paused for the update, stops by itself: exit 0 within 5 s, not killed' "stopped_by_itself $logs/worker-stops.log"
 check 'the site is updated' "grep -q 'is up to date' $logs/update.log && ! inside 'grep -A1 \"\\\"name\\\": \\\"symfony/yaml\\\"\" /srv/quire/sites/jane/composer.lock' | grep -q '\"v8.1.0\"'"
 check 'it answers after its update' "[ \"\$(inside \"curl -sk $resolve -o /dev/null -w '%{http_code}' https://jane.test/\")\" = 200 ]"
 check 'the image it ran is kept to undo' "inside 'docker image inspect quire-sites/jane/php-prod:before-update' >/dev/null"

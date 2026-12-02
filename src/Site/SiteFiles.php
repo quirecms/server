@@ -188,6 +188,9 @@ final readonly class SiteFiles
             'networks' => ['default' => null],
             'mem_limit' => '512m',
             'pids_limit' => 256,
+            // Stopped (an update, a restore), it finishes the job it's running first (Quire's runtime
+            // images have PHP's pcntl): a job still running after this long is stopped, and runs again.
+            'stop_grace_period' => '30s',
         ] + $hardening;
         // The site's own PostgreSQL (an adopted site's): what its entrypoint needs to own its data and
         // become its user, and nothing else.

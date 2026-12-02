@@ -4,6 +4,10 @@ All notable changes to Quire Server. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Changed
+
+- **A site's job worker gets 30 seconds to finish its job when it's stopped** (an update, a restore), in the Compose file the server writes for each site: every site gets it as the agent starts after the server's update, and is started again with it. With PHP's `pcntl`, which Quire's runtime images have since 2 December 2026 (a site gets it at its next update or rebuild), the worker finishes the job it's running and stops; one still running after 30 seconds is stopped, and the job runs again later. A site's services may take at most 2 minutes to stop (`stop_grace_period`): a site can't hold the server's updates and restores up for longer.
+
 ## [0.7.2] - 2026-12-02
 
 A site's background jobs are paused while it's updated, rebuilt, deployed or undone, so none writes after the backup or runs the old version's code on the new version's database. Update every server to it before any site goes to Quire 0.6. It updates only a server on 0.6.0 or later.
