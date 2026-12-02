@@ -116,6 +116,12 @@ final class SiteUpdaterTest extends RegistryTestCase
     /** @var list<string>|null The services stopped while a backup was restored */
     private ?array $stoppedAtRestore = null;
 
+    /** @var list<list<string>> The services stopped as each one-off container ran */
+    private array $oneOffs = [];
+
+    /** Whether quire:restore fails (as for a backup of another version of Quire) */
+    private bool $restoreFails = false;
+
     /** Whether the site has a worker service */
     private bool $withWorker = true;
 
@@ -191,7 +197,15 @@ final class SiteUpdaterTest extends RegistryTestCase
 
                 return ScriptedRunner::ok($command);
             },
-            'docker compose exec' => fn (array $command, ?string $directory, ?string $inputFile): ProcessResult => match ($command[11] ?? '') {
+            // A one-off container of a service (a restore's): removed after, none of its network aliases, nothing else started
+            'docker compose run' => function (array $command, ?string $directory, ?string $inputFile): ProcessResult {
+                self::assertSame(['--rm', '--no-deps', '-T', '-e', 'QUIRE_SKIP_MIGRATIONS=1', 'php', 'bin/console', 'quire:restore'], \array_slice($command, 9, 8));
+                self::assertNotContains('--use-aliases', $command);
+                $this->oneOffs[] = $this->stopped;
+
+                return $this->restore($command, $inputFile);
+            },
+            'docker compose exec' => fn (array $command, ?string $directory, ?string $inputFile): ProcessResult => \in_array($command[11] ?? '', $this->stopped, true) ? ScriptedRunner::failed($command, \sprintf("service \"%s\" is not running\n", $command[11])) : match ($command[11] ?? '') {
                 'php' => \in_array($this->running, $this->healthy, true) ? ScriptedRunner::ok($command) : ScriptedRunner::failed($command, "/_quire/health: 500\n"),
                 'bin/console' => match ($command[12] ?? '') {
                     'quire:about' => ScriptedRunner::ok($command, (string) json_encode(['contract' => $this->contracts[$this->running] ?? 1, 'migrations' => ['executed' => $this->executed, 'pending' => 0]])),
@@ -204,7 +218,8 @@ final class SiteUpdaterTest extends RegistryTestCase
                 default => ScriptedRunner::ok($command),
             },
             'docker compose cp' => function (array $command): ProcessResult {
-                // Out of the site: its backup. (Nothing is copied into it.)
+                // Out of the site: its backup. (Nothing is copied into it.) Its web container makes it.
+                self::assertNotContains('php', $this->stopped);
                 $this->stoppedAtBackup = $this->stopped;
                 self::assertStringStartsWith('php:', $command[10]);
                 file_put_contents($command[11], 'backup');
@@ -540,6 +555,171 @@ final class SiteUpdaterTest extends RegistryTestCase
         self::assertFileExists($this->intentFile(), 'Kept, for whoever puts it back by hand.');
     }
 
+    public function testARollBackRestoresItsBackupWithNothingOfItRunning(): void
+    {
+        // The new version's migrations ran, then it didn't answer
+        $this->healthy = [self::OLD];
+        $this->migrations[self::NEW] = 21;
+
+        try {
+            $this->updater()->update($this->plan(), false, 'cli', 'darko', static fn (): null => null);
+            self::fail('It didn\'t fail.');
+        } catch (UpdateFailed $e) {
+            self::assertTrue($e->restored);
+        }
+
+        self::assertSame([['worker', 'php']], $this->oneOffs, 'Restored in a container of its own, the site\'s stopped: the old version never ran on the new version\'s database.');
+        $keys = $this->runner->keys();
+        $run = (int) array_search('docker compose run', $keys, true);
+        $stop = (int) array_key_last(array_filter(\array_slice($keys, 0, $run, true), static fn (string $key): bool => 'docker compose stop' === $key));
+        self::assertSame([], array_values(array_filter(\array_slice($keys, $stop, $run - $stop), static fn (string $key): bool => \in_array($key, ['docker compose up', 'docker compose exec'], true))), 'Nothing started between the stop and the restore.');
+        // Then the rest of its database, then it starts and is checked
+        $database = (int) array_search('docker exec --interactive', $keys, true);
+        self::assertGreaterThan($run, $database);
+        self::assertSame('docker compose up', array_first(array_filter(\array_slice($keys, $database + 1), static fn (string $key): bool => 'docker compose config' !== $key && 'docker container ls' !== $key && 'docker container inspect' !== $key && 'docker network inspect' !== $key)) ?? null);
+        self::assertSame(self::OLD, $this->running);
+        self::assertSame([], $this->stopped, 'All of it runs again.');
+        self::assertFileDoesNotExist($this->restoreRecord(), 'Over.');
+    }
+
+    public function testARollBackWithoutMigrationsStartsTheOldVersionAtOnce(): void
+    {
+        $this->healthy = [self::OLD];
+
+        try {
+            $this->updater()->update($this->plan(), false, 'cli', 'darko', static fn (): null => null);
+        } catch (UpdateFailed) {
+        }
+
+        self::assertSame([], $this->oneOffs, 'Nothing to restore.');
+        $stops = array_values(array_filter($this->runner->runs, static fn (array $run): bool => 'docker compose stop' === ScriptedRunner::key($run['command'])));
+        self::assertSame(['worker'], \array_slice(array_last($stops)['command'] ?? [], 9), 'Only its jobs were paused.');
+        self::assertSame(self::OLD, $this->running);
+    }
+
+    public function testAReleasePutBackAtTheAgentsStartRestoresWithNothingOfItRunning(): void
+    {
+        $saved = $this->paths->backups($this->name).'/update-x/files';
+        new Filesystem()->dumpFile($saved.'/composer.lock', 'the old lock');
+        new Filesystem()->dumpFile($saved.'/composer.json', 'the old json');
+        $this->tags['quire-sites/jane/php-prod'] = self::NEW;
+        $this->running = self::NEW;
+        $backup = $this->paths->backups($this->name).'/update-x.tar';
+        file_put_contents($backup, 'backup');
+        file_put_contents($this->intentFile(), (string) json_encode(['operation' => 'o', 'what' => 'update', 'image' => 'quire-sites/jane/php-prod', 'image_before' => self::OLD, 'backup' => $backup, 'put_back' => ['files' => $saved, 'paths' => ['composer.json', 'composer.lock']]]));
+
+        $this->updater()->recoverInterrupted(static fn (): null => null);
+
+        self::assertSame([['worker', 'php']], $this->oneOffs);
+        self::assertCount(1, array_filter($this->runner->keys(), static fn (string $key): bool => 'docker compose up' === $key), 'Started once, after its restore.');
+        self::assertGreaterThan(array_search('docker compose run', $this->runner->keys(), true), array_search('docker compose up', $this->runner->keys(), true));
+        self::assertSame(self::OLD, $this->running);
+    }
+
+    public function testRestoringABackupPausesItsJobsForItsBackupAndRestoresWithNothingOfItRunning(): void
+    {
+        $backup = $this->paths->backups($this->name).'/offsite.tar';
+        new Filesystem()->dumpFile($backup, 'backup');
+
+        $current = $this->updater()->restoreBackup($this->name, $backup, [], 'cli', 'darko', static fn (): null => null);
+
+        self::assertSame(['worker'], $this->stoppedAtBackup, 'No job wrote after the backup of it as it was.');
+        self::assertSame([['worker', 'php']], $this->oneOffs);
+        self::assertSame([$backup], $this->restored);
+        self::assertStringContainsString('before-restore', $current);
+        self::assertSame([], $this->stopped, 'All of it runs again.');
+        self::assertFileDoesNotExist($this->restoreRecord());
+    }
+
+    public function testARestoreThatFailsPutsTheSiteBackTheSameWay(): void
+    {
+        $backup = $this->paths->backups($this->name).'/offsite.tar';
+        new Filesystem()->dumpFile($backup, 'backup');
+        $this->restoreFails = true;
+
+        try {
+            $this->updater()->restoreBackup($this->name, $backup, [], 'cli', 'darko', static fn (): null => null);
+            self::fail('It didn\'t fail.');
+        } catch (UpdateFailed $e) {
+            self::assertTrue($e->restored);
+            self::assertStringContainsString('another version of Quire', $e->getMessage());
+        }
+
+        self::assertSame([['worker', 'php'], ['worker', 'php']], $this->oneOffs, 'Its backup from before, restored offline too.');
+        self::assertCount(1, $this->restored);
+        self::assertStringContainsString('before-restore', $this->restored[0]);
+        self::assertSame([], $this->stopped);
+        self::assertSame(Site::RUNNING, $this->registry->get($this->name)?->status);
+        self::assertFileDoesNotExist($this->restoreRecord());
+    }
+
+    public function testARestoreThatCantBackUpTheSiteFirstStartsItsJobsAgain(): void
+    {
+        $backup = $this->paths->backups($this->name).'/offsite.tar';
+        new Filesystem()->dumpFile($backup, 'backup');
+        $this->backupExit = 1;
+
+        try {
+            $this->updater()->restoreBackup($this->name, $backup, [], 'cli', 'darko', static fn (): null => null);
+            self::fail('It didn\'t fail.');
+        } catch (UpdateFailed $e) {
+            self::assertTrue($e->restored);
+        }
+
+        self::assertSame([], $this->oneOffs, 'Nothing restored.');
+        self::assertSame([], $this->stopped, 'Its worker runs again.');
+    }
+
+    public function testASiteWhoseRestoreWasCutShortIsLeftStoppedAndMarkedFailedAtTheAgentsStart(): void
+    {
+        // As a crash mid-restore leaves it: stopped, its database maybe half restored, its record there
+        $backup = $this->paths->backups($this->name).'/update-x.tar';
+        new Filesystem()->dumpFile($this->restoreRecord(), (string) json_encode(['operation' => 'o', 'backup' => $backup]));
+        // A release's intent too (a rollback's restore): it isn't put back by itself either
+        file_put_contents($this->intentFile(), (string) json_encode(['operation' => 'o', 'what' => 'update', 'image' => 'quire-sites/jane/php-prod', 'image_before' => self::OLD, 'backup' => $backup, 'put_back' => []]));
+        $said = [];
+
+        $outcomes = $this->updater()->recoverInterrupted(static function (string $line) use (&$said): void {
+            $said[] = $line;
+        });
+
+        self::assertSame(Site::FAILED, $this->registry->get($this->name)?->status);
+        self::assertStringContainsString('left stopped', $outcomes['jane'] ?? '');
+        self::assertStringContainsString($backup, $outcomes['jane'] ?? '', 'The backup it was restoring, for a person.');
+        self::assertSame([], array_values(array_filter($this->runner->keys(), static fn (string $key): bool => \in_array($key, ['docker compose up', 'docker compose run', 'docker compose exec'], true))), 'Never started on a database half restored.');
+        self::assertFileExists($this->restoreRecord(), 'Kept, for whoever looks at it.');
+        $operation = $this->operations->latest()[0];
+        self::assertSame(['site.recover', 'failed'], [$operation['action'], $operation['status']]);
+        self::assertNotEmpty($said);
+    }
+
+    public function testWhileItRestoresTheSiteSaysARestoreIsUnderWay(): void
+    {
+        $this->migrations[self::NEW] = 21;
+        $updater = $this->updater();
+        $updater->update($this->plan(), false, 'cli', 'darko', static fn (): null => null);
+        $record = null;
+        $this->runner->script['docker compose run'] = function (array $command, ?string $directory, ?string $inputFile) use (&$record): ProcessResult {
+            $record = is_file($this->restoreRecord()) ? json_decode((string) file_get_contents($this->restoreRecord()), true) : null;
+
+            /** @var list<string> $arguments */
+            $arguments = $command;
+
+            return $this->restore($arguments, $inputFile);
+        };
+
+        $updater->undo($this->name, true, 'cli', 'darko', static fn (): null => null);
+
+        self::assertIsArray($record, 'Written before the site stopped.');
+        self::assertSame($this->restored[0], $record['backup'] ?? null);
+        self::assertFileDoesNotExist($this->restoreRecord(), 'Removed once it answers.');
+    }
+
+    private function restoreRecord(): string
+    {
+        return $this->paths->backups($this->name).'/restore.json';
+    }
+
     private function intentFile(): string
     {
         return $this->paths->backups($this->name).'/release.json';
@@ -619,8 +799,8 @@ final class SiteUpdaterTest extends RegistryTestCase
 
         $keys = \array_slice($this->runner->keys(), $runs);
         self::assertLessThan(array_search('docker compose cp', $keys, true), array_search('docker compose stop', $keys, true), 'Paused before its backup.');
-        self::assertSame([['php'], []], $this->upServices, 'Its web container for the restore, then all of it.');
-        self::assertSame(['worker'], $this->stoppedAtRestore, 'No job ran the old version on the new database.');
+        self::assertSame([[]], $this->upServices, 'All of it, once its database is restored.');
+        self::assertSame(['worker', 'php'], $this->stoppedAtRestore, 'Nothing of it ran on its database while it was replaced: no job, no request.');
         self::assertSame([], $this->stopped);
         self::assertSame(self::OLD, $this->running);
     }
@@ -941,8 +1121,13 @@ final class SiteUpdaterTest extends RegistryTestCase
     private function restore(array $command, ?string $inputFile): ProcessResult
     {
         // Streamed in: "quire:restore -".
-        self::assertSame('-', $command[13] ?? null);
+        self::assertSame('-', $command[(int) array_search('quire:restore', $command, true) + 1] ?? null);
         self::assertNotNull($inputFile);
+
+        if ($this->restoreFails && !str_contains($inputFile, 'before-restore')) {
+            return ScriptedRunner::failed($command, "The backup is of another version of Quire.\n");
+        }
+
         $this->restored[] = $inputFile;
         $this->stoppedAtRestore = $this->stopped;
         $this->executed = $this->migrations[self::OLD];

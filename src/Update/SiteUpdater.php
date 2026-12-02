@@ -42,6 +42,13 @@ final readonly class SiteUpdater
      */
     private const string INTENT = 'release.json';
 
+    /**
+     * What a restore leaves until the site runs and answers again (in the site's backups folder): a
+     * site the agent finds with it at its start was cut short mid-restore, its database maybe half
+     * replaced, and is left stopped.
+     */
+    private const string RESTORING = 'restore.json';
+
     public function __construct(
         private SiteRegistry $registry,
         private SiteUpdates $updates,
@@ -197,7 +204,7 @@ final readonly class SiteUpdater
      */
     public function recoverInterrupted(\Closure $say): array
     {
-        $outcomes = [];
+        $outcomes = $this->failInterruptedRestores($say);
 
         foreach ($this->registry->all() as $site) {
             $file = $this->paths->backups($site->name).'/'.self::INTENT;
@@ -233,15 +240,15 @@ final readonly class SiteUpdater
                         }
 
                         $this->images->tag($project, $intent['image_before'], $intent['image']);
-                        $this->compose->up($project, $operation->output(...));
 
                         if (\is_string($intent['backup'] ?? null)) {
-                            $step('Restoring its backup (the new version\'s migrations may have run)');
-                            $this->restore($site, $project, $intent['backup'], $operation);
+                            $step('Restoring its backup (the new version\'s migrations may have run), with the site stopped');
+                            $this->restoreThenStart($site, $project, $intent['backup'], $operation);
+                        } else {
+                            $this->compose->up($project, $operation->output(...));
+                            $step('Checking it');
+                            $this->check($project, $site);
                         }
-
-                        $step('Checking it');
-                        $this->check($project, $site);
                     } catch (\Throwable $e) {
                         $this->registry->setStatus($site->name, Site::FAILED);
                         $operation->cause($e);
@@ -287,18 +294,26 @@ final readonly class SiteUpdater
             $current = null;
 
             try {
+                // Its jobs wait while it's backed up: none writes after the backup
+                $step('Pausing its background jobs');
+                $this->compose->stop($project, [self::WORKER], $operation->output(...));
+
                 $step('Backing it up, as it is');
                 $current = $this->kept($this->sites->backup($name, $project, 'before-restore'), $operation, $say);
 
-                $step('Restoring the backup');
-                $this->restore($site, $project, $backup, $operation);
-
-                $step('Checking it');
-                $this->check($project, $site);
+                $step('Restoring the backup, with the site stopped');
+                $this->restoreThenStart($site, $project, $backup, $operation);
             } catch (\Throwable $e) {
                 $operation->line('!! '.$e->getMessage());
 
                 if (null === $current) {
+                    try {
+                        // Its jobs run again
+                        $this->compose->up($project, $operation->output(...));
+                    } catch (\Throwable $failure) {
+                        $operation->line('!! Starting its worker again failed too: '.$failure->getMessage());
+                    }
+
                     $operation->cause($e);
                     $operation->fail('Restoring it failed before anything changed: '.$e->getMessage());
 
@@ -308,8 +323,7 @@ final readonly class SiteUpdater
                 $step('Putting it back as it was before the restore');
 
                 try {
-                    $this->restore($site, $project, $current, $operation);
-                    $this->check($project, $site);
+                    $this->restoreThenStart($site, $project, $current, $operation);
                 } catch (\Throwable $failure) {
                     $this->registry->setStatus($name, Site::FAILED);
                     $operation->cause($e);
@@ -379,16 +393,15 @@ final readonly class SiteUpdater
                 $this->images->tag($project, $update['image_before'], $image);
 
                 if ($restore) {
-                    // Only what the restore needs; the rest starts once the database is restored.
-                    $this->compose->up($project, $operation->output(...), [self::PHP]);
-                    $step(\sprintf('Restoring its backup from before the %s', $what));
-                    $this->restore($site, $project, $update['backup'], $operation);
+                    // Nothing of it runs until its database is the one the version it goes back to knows
+                    $step(\sprintf('Restoring its backup from before the %s, with the site stopped', $what));
+                    $this->restoreThenStart($site, $project, $update['backup'], $operation);
+                } else {
+                    $this->compose->up($project, $operation->output(...));
+
+                    $step('Checking it');
+                    $this->check($project, $site);
                 }
-
-                $this->compose->up($project, $operation->output(...));
-
-                $step('Checking it');
-                $this->check($project, $site);
             } catch (\Throwable $e) {
                 $operation->line('!! '.$e->getMessage());
                 $step('Putting it back as it was before the undo');
@@ -396,13 +409,13 @@ final readonly class SiteUpdater
                 try {
                     $forward();
                     $this->images->tag($project, $update['image_after'], $image);
-                    $this->compose->up($project, $operation->output(...));
 
                     if ($restore && null !== $current) {
-                        $this->restore($site, $project, $current, $operation);
+                        $this->restoreThenStart($site, $project, $current, $operation);
+                    } else {
+                        $this->compose->up($project, $operation->output(...));
+                        $this->check($project, $site);
                     }
-
-                    $this->check($project, $site);
                 } catch (\Throwable $failure) {
                     $this->registry->setStatus($name, Site::FAILED);
                     $operation->cause($e);
@@ -618,14 +631,15 @@ final readonly class SiteUpdater
             $migrationsNow = null === $migrationsBefore ? null : $this->executedMigrations($project);
             $revert();
             $this->images->tag($project, $before, $image);
-            $this->compose->up($project, $operation->output(...));
 
             if (null !== $backup && (null === $migrationsNow || $migrationsNow !== $migrationsBefore)) {
-                $operation->line('== Restoring its backup (the new version\'s migrations may have run)');
-                $this->restore($site, $project, $backup, $operation);
+                // The old version doesn't run on the new version's database: not even while it's restored
+                $operation->line('== Restoring its backup (the new version\'s migrations may have run), with the site stopped');
+                $this->restoreThenStart($site, $project, $backup, $operation);
+            } else {
+                $this->compose->up($project, $operation->output(...));
+                $this->check($project, $site);
             }
-
-            $this->check($project, $site);
         } catch (\Throwable $failure) {
             $this->registry->setStatus($site->name, Site::FAILED);
             $operation->cause($cause);
@@ -675,13 +689,56 @@ final readonly class SiteUpdater
     }
 
     /**
-     * The backup streamed into quire:restore: no copy of it lands in the site's container (which runs
-     * as another user than the backup's owner, and keeps nothing it doesn't need).
+     * Restores a backup with the site stopped (SiteManager::restoreOffline: no request or job writes into
+     * it meanwhile), then starts it, with the image its tag names now, and checks it. The backup is
+     * streamed in: no copy of it lands in the site's container (which runs as another user than the
+     * backup's owner, and keeps nothing it doesn't need). Until the site answers, its restore record
+     * says a restore is under way: a crash before then leaves the site stopped and, at the agent's
+     * start, marked failed (failInterruptedRestores), never started on a database half replaced.
      */
-    private function restore(Site $site, SiteProject $project, string $backup, Operation $operation): void
+    private function restoreThenStart(Site $site, SiteProject $project, string $backup, Operation $operation): void
     {
-        $this->compose->exec($project, self::PHP, ['bin/console', 'quire:restore', '-', '--force', '--no-interaction'], $operation->output(...), 3600, $backup)->orFail('Restoring the backup');
-        $this->sites->restoreDatabase($site->name, $project, $backup, $operation->output(...));
+        $this->writeRecord($site->name, self::RESTORING, ['operation' => $operation->id, 'backup' => $backup]);
+        $this->sites->restoreOffline($site->name, $project, $backup, $operation->output(...));
+        $operation->line('== Starting it again');
+        $this->compose->up($project, $operation->output(...));
+        $this->check($project, $site);
+        $this->filesystem->remove($this->paths->backups($site->name).'/'.self::RESTORING);
+    }
+
+    /**
+     * At the agent's start, before releases are put back: a running site whose restore was cut short
+     * (its restore record is still there) may have half of a database. It isn't started, or put back
+     * by itself: it's marked failed, stopped as the restore left it, with the backup it was restoring
+     * named, for a person to restore again ("backups:restore") or look at.
+     *
+     * @param \Closure(string): void $say
+     *
+     * @return array<string, string> Site => what happened
+     */
+    private function failInterruptedRestores(\Closure $say): array
+    {
+        $outcomes = [];
+
+        foreach ($this->registry->all() as $site) {
+            $file = $this->paths->backups($site->name).'/'.self::RESTORING;
+
+            if (Site::RUNNING !== $site->status || !is_file($file)) {
+                continue;
+            }
+
+            $record = json_decode((string) file_get_contents($file), true);
+            $backup = \is_array($record) && \is_string($record['backup'] ?? null) ? $record['backup'] : 'unknown (its restore record can\'t be read)';
+            $interrupted = \is_array($record) && \is_string($record['operation'] ?? null) ? $record['operation'] : '';
+            $this->registry->setStatus($site->name, Site::FAILED);
+            $operation = $this->operations->start('site.recover', $site->name, ['interrupted' => $interrupted, 'what' => 'restore'], 'agent', 'agent');
+            $message = \sprintf('Its restore was cut short: its database may be half restored, so it\'s left stopped. The backup it was restoring: %s. Its restore record: %s.', $backup, $file);
+            $operation->fail($message);
+            $say(\sprintf('"%s": %s', $site->name, $message));
+            $outcomes[$site->name->value] = $message;
+        }
+
+        return $outcomes;
     }
 
     /**
@@ -756,7 +813,17 @@ final readonly class SiteUpdater
      */
     private function writeIntent(SiteName $name, array $intent): void
     {
-        $file = $this->paths->backups($name).'/'.self::INTENT;
+        $this->writeRecord($name, self::INTENT, $intent);
+    }
+
+    /**
+     * Written whole and to disk: what a power cut leaves is this or nothing.
+     *
+     * @param array<string, mixed> $record
+     */
+    private function writeRecord(SiteName $name, string $file, array $record): void
+    {
+        $file = $this->paths->backups($name).'/'.$file;
         $this->filesystem->mkdir(\dirname($file), 0o700);
         $temporary = $file.'.new';
         $handle = fopen($temporary, 'w');
@@ -766,7 +833,7 @@ final readonly class SiteUpdater
         }
 
         try {
-            fwrite($handle, json_encode($intent, \JSON_PRETTY_PRINT | \JSON_UNESCAPED_SLASHES | \JSON_THROW_ON_ERROR)."\n");
+            fwrite($handle, json_encode($record, \JSON_PRETTY_PRINT | \JSON_UNESCAPED_SLASHES | \JSON_THROW_ON_ERROR)."\n");
             fflush($handle);
             fsync($handle);
         } finally {

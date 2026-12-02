@@ -304,6 +304,34 @@ final readonly class Compose
     }
 
     /**
+     * Runs a command in a container of its own, made for it from one of the site's services (its image,
+     * user, volumes, networks and limits) and removed after: for work the service's running containers
+     * must not be up for, e.g. a restore. The configuration is checked first, as for "up". It gets none
+     * of the service's network aliases (no "--use-aliases"): the front door can't find it, and no
+     * visitor reaches it. Nothing else of the site is started for it ("--no-deps").
+     *
+     * @param list<string>                  $command
+     * @param array<string, string>         $env     Set in the container, beside the service's own
+     * @param (\Closure(string): void)|null $output
+     */
+    public function run(SiteProject $project, string $service, array $command, array $env = [], ?\Closure $output = null, float $timeout = 600, ?string $inputFile = null): ProcessResult
+    {
+        $this->check($project);
+        $variables = [];
+
+        foreach ($env as $name => $value) {
+            if (1 !== preg_match('/^[A-Z_][A-Z0-9_]*\z/', $name)) {
+                throw new \InvalidArgumentException(\sprintf('"%s" isn\'t a variable\'s name.', $name));
+            }
+
+            $variables[] = '-e';
+            $variables[] = $name.'='.$value;
+        }
+
+        return $this->compose($project, ['run', '--rm', '--no-deps', '-T', ...$variables, $service, ...$command], timeout: $timeout, output: $output, inputFile: $inputFile);
+    }
+
+    /**
      * Copies a file out of one of the site's containers: a plain file only. Docker copies a link as a
      * link, and the site makes its own files: one pointing at "/srv/quire/sites/<other>/prod.env" would
      * then be the agent's to read, as root, wherever this copy is used (a backup is streamed back into

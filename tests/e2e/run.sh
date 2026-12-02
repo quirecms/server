@@ -59,6 +59,14 @@ worker_stops() { inside "docker events --since $2 --until \$(date +%s) --filter 
 # Each stop ended by itself (its job finished, PHP's pcntl), not by Docker's kill after its grace period:
 # exit 0, within 5 s of the stop signal; and there was one. (A worker may also exit 0 unasked, e.g. at
 # its time limit.)
+# The site's containers starting and dying since a time: "<nanoseconds> <name> start|die", one a line
+site_events() { inside "docker events --since $2 --until \$(date +%s) --filter type=container --filter label=com.docker.compose.project=$1 --filter event=start --filter event=die --format '{{.TimeNano}} {{.Actor.Attributes.name}} {{.Action}}'"; }
+# A restore ran in a one-off container ("<site>-php-run-…") while neither the site's web container nor
+# its worker ran: both stopped before it started, and neither started before it ended
+restored_offline() { awk -v site="$2" '$2 == site "-php-1" || $2 == site "-worker-1" { up[$2] = $3 == "start"; if (inside && $3 == "start") bad = 1 } index($2, site "-php-run-") == 1 { if ($3 == "start") { runs++; inside = 1; if (up[site "-php-1"] || up[site "-worker-1"]) bad = 1 } else inside = 0 } BEGIN { up[site "-php-1"] = 1; up[site "-worker-1"] = 1 } END { exit !(runs > 0 && !bad) }' "$1"; }
+# What the front door answers for the site, every 0.3 s, into /root/probes.log, until stop_probing
+probe() { inside "nohup sh -c 'while :; do curl -sk $resolve -o /dev/null -w \"%{http_code}\\n\" --max-time 5 https://jane.test/; sleep 0.3; done' > /root/probes.log 2>&1 & echo \$! > /root/probes.pid"; }
+stop_probing() { inside 'kill $(cat /root/probes.pid) 2>/dev/null; sort /root/probes.log | uniq -c'; }
 stopped_by_itself() { awk '$2 == "kill" && !sent { sent = $1 } $2 == "die" { dies++; if ($3 != 0 || (sent && $1 - sent > 5e9)) bad = 1; sent = 0 } END { exit !(dies > 0 && !bad) }' "$1"; }
 # The names of the image a container runs. Its Config.Image is no name since YorvoGate 0.3: the gate
 # names the checked image to Docker by its ID ("<repository>@<ID>", or the ID on the classic store).
@@ -778,7 +786,17 @@ check 'its worker, paused for the update, stops by itself: exit 0 within 5 s, no
 check 'the site is updated' "grep -q 'is up to date' $logs/update.log && ! inside 'grep -A1 \"\\\"name\\\": \\\"symfony/yaml\\\"\" /srv/quire/sites/jane/composer.lock' | grep -q '\"v8.1.0\"'"
 check 'it answers after its update' "[ \"\$(inside \"curl -sk $resolve -o /dev/null -w '%{http_code}' https://jane.test/\")\" = 200 ]"
 check 'the image it ran is kept to undo' "inside 'docker image inspect quire-sites/jane/php-prod:before-update' >/dev/null"
+# As for an update whose migrations aren't known to have left the database alone: undoing it restores
+# its backup from before
+inside "docker exec -e PGPASSWORD=$postgres_password quire-server-database-1 psql -U postgres -d quire_server -qc \"UPDATE server.site_update SET migrations_ran = NULL WHERE site = 'jane' AND status = 'done'\""
+since=$(inside 'date +%s')
+probe
 inside 'quire-server site:undo jane --yes 2>&1' | tee "$logs"/undo.log | sed 's/^/    /'
+stop_probing > "$logs"/undo-probes.log
+site_events jane "$since" > "$logs"/undo-events.log
+sed 's/^/    /' "$logs"/undo-probes.log
+check 'undoing it restores its backup with nothing of the site running' "said $logs/undo.log 'with the site stopped' && restored_offline $logs/undo-events.log jane"
+check 'meanwhile visitors get "back in a moment", never an error of the site' "grep -q ' 503\$' $logs/undo-probes.log && ! grep -vqE ' (200|503)\$' $logs/undo-probes.log"
 check 'undoing it puts the older version back' "grep -q 'as it was before its update' $logs/undo.log && inside 'grep -A1 \"\\\"name\\\": \\\"symfony/yaml\\\"\" /srv/quire/sites/jane/composer.lock' | grep -q '\"v8.1.0\"' && [ \"\$(inside \"curl -sk $resolve -o /dev/null -w '%{http_code}' https://jane.test/\")\" = 200 ]"
 
 # A runtime image not signed by Quire's runtime workflow (a tag that never is): nothing is built on it.
@@ -789,11 +807,17 @@ inside "sed -i '/0.0-unsigned/d' /srv/quire/sites/jane/Dockerfile"
 
 # A broken update: the site's own code fails every request in the new version.
 inside 'mkdir -p /srv/quire/sites/jane/src/EventListener && printf "%s\n" "<?php" "namespace App\\EventListener;" "use Symfony\\Component\\EventDispatcher\\Attribute\\AsEventListener;" "use Symfony\\Component\\HttpKernel\\Event\\RequestEvent;" "final class Broken { #[AsEventListener] public function __invoke(RequestEvent \$event): void { throw new \\RuntimeException(\"broken on purpose\"); } }" > /srv/quire/sites/jane/src/EventListener/Broken.php'
+# Nor does it say which of Quire's migrations ran (its quire:about fails too): rolling it back restores
+# its backup, as when they ran.
+inside 'printf "%s\n" "<?php" "namespace App\EventListener;" "use Symfony\Component\Console\Event\ConsoleCommandEvent;" "use Symfony\Component\EventDispatcher\Attribute\AsEventListener;" "final class BrokenAbout { #[AsEventListener] public function __invoke(ConsoleCommandEvent \$event): void { if (\"quire:about\" === \$event->getCommand()?->getName()) { throw new \\RuntimeException(\"broken on purpose\"); } } }" > /srv/quire/sites/jane/src/EventListener/BrokenAbout.php'
+since=$(inside 'date +%s')
 inside 'quire-server site:update jane --yes 2>&1' | tee "$logs"/broken.log | sed 's/^/    /'
+site_events jane "$since" > "$logs"/rollback-events.log
 check 'a broken update is rolled back by itself' "grep -q 'the site is as it was before' $logs/broken.log && inside 'quire-server operations' | grep -q 'site.update.*failed'"
 check 'the site answers as before' "[ \"\$(inside \"curl -sk $resolve -o /dev/null -w '%{http_code}' https://jane.test/\")\" = 200 ]"
-# Quire 0.1.1 and later say how many migrations ran (quire:about): none did, so its data was kept.
-check 'its database is kept: no migrations ran, as quire:about said' "! inside \"quire-server operations \$(inside 'quire-server operations' | grep site.update | head -1 | awk '{print \$1}')\" | grep -q 'Restoring its backup'"
+# Its backup is restored with nothing of the site running: the old version never ran on a database the
+# new version's migrations may have changed.
+check 'its backup is restored, with nothing of the site running' "inside \"quire-server operations \$(inside 'quire-server operations' | grep site.update | head -1 | awk '{print \$1}')\" | grep -q 'Restoring its backup.*with the site stopped' && restored_offline $logs/rollback-events.log jane"
 check 'it is still running' "inside 'quire-server site:list' | grep jane | grep -q running"
 inside 'rm -rf /srv/quire/sites/jane/src/EventListener'
 

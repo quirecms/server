@@ -4,6 +4,11 @@ All notable changes to Quire Server. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Fixed
+
+- **A site is restored with nothing of it running.** Every restore of a site's backup (undoing an update, a rolled back update whose migrations may have run, one put back after the agent was cut short, `backups:restore`, and a restore as a new site) now stops the site's web container and its worker first, and restores in a container of its own, made from the site's image. The site starts again only once its database and files are the backup's. Before, the site kept answering during the restore, and after a failed update its worker ran the old version's code on the new version's database while it was replaced: a request or a job could write into a database half restored. Visitors meanwhile get the front door's "back in a moment" page, as during an update.
+- **A site whose restore is cut short is left stopped.** If the agent stops mid-restore (the machine loses power, its container is killed), its next start marks the site failed, names the backup it was restoring, and doesn't start it on a database that may be half restored: restore it again with `backups:restore`.
+
 ### Changed
 
 - **A site's job worker gets 30 seconds to finish its job when it's stopped** (an update, a restore), in the Compose file the server writes for each site: every site gets it as the agent starts after the server's update, and is started again with it. With PHP's `pcntl`, which Quire's runtime images have since 2 December 2026 (a site gets it at its next update or rebuild), the worker finishes the job it's running and stops; one still running after 30 seconds is stopped, and the job runs again later. A site's services may take at most 2 minutes to stop (`stop_grace_period`): a site can't hold the server's updates and restores up for longer.
