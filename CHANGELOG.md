@@ -4,9 +4,24 @@ All notable changes to Quire Server. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+## [0.7.2] - 2026-12-02
+
+A site's background jobs are paused while it's updated, rebuilt, deployed or undone, so none writes after the backup or runs the old version's code on the new version's database. Update every server to it before any site goes to Quire 0.6. It updates only a server on 0.6.0 or later.
+
 ### Changed
 
 - **A site's background jobs are paused while it's updated, rebuilt or deployed:** its worker stops before the backup and starts again with the new version, or with the old one when the update is rolled back. No job writes after the backup is taken, and none runs the old version's code on a database the new version's migrations changed, e.g. a write that left out a time the database no longer fills in by itself (Quire 0.6). Jobs queued meanwhile run once it starts again. The site keeps answering until the new version starts, as before. Undoing an update pauses them too, until the site's backup from before the update is restored.
+- The agent's image has the Docker CLI 29.10.1, Composer 2.11.3, cosign 3.1.6 and Symfony's HTTP client 8.1.13.
+
+### Upgrading
+
+- **From 0.6.0 or later:** `quire-server update --to=0.7.2`. From 0.6, what 0.7.0's notes say about updating from 0.6 applies.
+- **From 0.5 or older:** update to 0.6.1 first (`quire-server update --to=0.6.1`), then to 0.7.2.
+
+### Known limits
+
+- **If the agent itself stops while it undoes a site's update** (the machine loses power, the agent's container is killed), the site's job worker can stay stopped: its jobs wait until the worker starts again.
+- **0.7.0's still apply:** the Docker gate runs as root, and an undo to 0.6 leaves sites on this release's containers until 0.6's agent starts again.
 
 ## [0.7.1] - 2026-11-28
 
@@ -313,7 +328,8 @@ The first release.
 - Sites deployed from a Git repository.
 - Signed releases: images and files checked before installing.
 
-[Unreleased]: https://github.com/quirecms/server/compare/v0.7.1...HEAD
+[Unreleased]: https://github.com/quirecms/server/compare/v0.7.2...HEAD
+[0.7.2]: https://github.com/quirecms/server/compare/v0.7.1...v0.7.2
 [0.7.1]: https://github.com/quirecms/server/compare/v0.7.0...v0.7.1
 [0.7.0]: https://github.com/quirecms/server/compare/v0.6.1...v0.7.0
 [0.6.1]: https://github.com/quirecms/server/compare/v0.6.0...v0.6.1
