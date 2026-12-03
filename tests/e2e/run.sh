@@ -1151,7 +1151,9 @@ check 'the gate'\''s own check passes on this Docker (its seccomp, AppArmor, run
 gate_state() { inside "docker run --rm --network none -v quire-server_gate_state:/state:ro --entrypoint $1 \$(docker inspect quire-server-database-1 --format '{{.Config.Image}}') $2"; }
 gate_state ls '-ln /state' | sed 's/^/    /' || true
 check 'its state file is the gate'\''s own: root'\''s, readable by it only' "[ \"\$(gate_state stat '-c %u:%a /state/state.json')\" = '0:600' ]"
-check 'the gate says nothing wrong with its state file' "! inside 'docker logs quire-server-gate-1 2>&1' | grep -i 'state file'"
+# From YorvoGate 0.5 its state file is version 2: once, it says it doesn't keep what 0.4 or older wrote
+# (the scopes, all valid, are read again). Anything else about it is wrong.
+check 'the gate says nothing wrong with its state file' "! inside 'docker logs quire-server-gate-1 2>&1' | grep -i 'state file' | grep -vq 'version 1 isn.t one this build reads'"
 check 'both sites are served on this checkout' 'served jane && served kim'
 check 'each site has its name "edge.<domain>" on its link, and no other' "names jane-php-1 | grep -q 'edge.jane.test.quire.internal' && names kim-php-1 | grep -q 'edge.kim.test.quire.internal' && ! names jane-php-1 | grep -Eq '[:,]jane.test.quire.internal' && ! names kim-php-1 | grep -Eq '[:,]kim.test.quire.internal'"
 inside 'quire-server site:add jane-shop --domain=jane-shop.test --admin-email=shop@example.com --title="Shop" 2>&1' > "$logs"/add-nested.log || true
