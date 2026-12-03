@@ -7,13 +7,13 @@ namespace Quire\Server\Tests\ServerUpdate;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\DriverManager;
 use Doctrine\DBAL\Tools\DsnParser;
+use Quire\Server\Database\DatabaseRestore;
 use Quire\Server\Registry\Schema;
-use Quire\Server\ServerUpdate\ServerStack;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 use Symfony\Component\Process\Process;
 
 /**
- * The script that restores the registry (ServerStack::RESTORE), run with PostgreSQL's own tools on a
+ * The script that restores the registry (DatabaseRestore::SCRIPT), run with PostgreSQL's own tools on a
  * real PostgreSQL, in a database of its own: an older release's registry restored over a newer one, as
  * an undo or the rollback of a failed update does it.
  */
@@ -131,7 +131,7 @@ final class RegistryRestoreTest extends KernelTestCase
 
     private function restore(string $dump): Process
     {
-        $restore = new Process(['sh', '-c', ServerStack::RESTORE, 'restore-registry', $this->database], null, $this->environment(), (string) file_get_contents($dump), 60);
+        $restore = new Process(['sh', '-c', DatabaseRestore::SCRIPT, 'restore-registry', '', DatabaseRestore::AS_DUMPED, '--username=postgres', '--dbname='.$this->database], null, $this->environment(), (string) file_get_contents($dump), 60);
         $restore->run();
 
         return $restore;

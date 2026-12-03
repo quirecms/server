@@ -61,6 +61,8 @@ worker_stops() { inside "docker events --since $2 --until \$(date +%s) --filter 
 # its time limit.)
 # The site's containers starting and dying since a time: "<nanoseconds> <name> start|die", one a line
 site_events() { inside "docker events --since $2 --until \$(date +%s) --filter type=container --filter label=com.docker.compose.project=$1 --filter event=start --filter event=die --format '{{.TimeNano}} {{.Actor.Attributes.name}} {{.Action}}'"; }
+# SQL in the database of the e2e's site jane, as its own role (as the site makes its tables)
+site_sql() { inside "docker exec -e PGPASSWORD=$postgres_password quire-server-database-1 psql -U postgres -d site_jane -qAtc \"SET ROLE site_jane; $1\""; }
 # A restore ran in the site's one-off container ("<site>-php-oneoff") while neither its web container
 # nor its worker ran: both stopped before it started, and neither started before it ended
 restored_offline() { awk -v php="$2-php-1" -v worker="$2-worker-1" -v oneoff="$2-php-oneoff" 'BEGIN { up[php] = 1; up[worker] = 1 } ($2 == php || $2 == worker) { up[$2] = ($3 == "start"); if (during && $3 == "start") bad = 1 } $2 == oneoff { if ($3 == "start") { runs++; during = 1; if (up[php] || up[worker]) bad = 1 } else during = 0 } END { exit !(runs > 0 && !bad) }' "$1"; }
@@ -780,6 +782,8 @@ check 'it runs an older symfony/yaml' "inside 'grep -A1 \"\\\"name\\\": \\\"symf
 check 'the audit finds its vulnerability' "inside 'quire-server site:audit jane 2>&1' | grep -q 'symfony/yaml'"
 inside 'quire-server site:update jane --dry-run 2>&1' | tee "$logs"/plan.log | sed 's/^/    /'
 check 'the plan shows the update fixes it, and changes nothing' "grep -q 'Fixes symfony/yaml' $logs/plan.log && grep -q 'Nothing changed' $logs/plan.log && inside 'grep -A1 \"\\\"name\\\": \\\"symfony/yaml\\\"\" /srv/quire/sites/jane/composer.lock' | grep -q '\"v8.1.0\"'"
+# A table of the site's own, beside Quire's schema
+site_sql 'CREATE TABLE public.post (id int PRIMARY KEY)'
 since=$(inside 'date +%s')
 inside 'quire-server site:update jane --yes 2>&1' | tee "$logs"/update.log | sed 's/^/    /'
 worker_stops jane-worker-1 "$since" > "$logs"/worker-stops.log
@@ -790,6 +794,8 @@ check 'the image it ran is kept to undo' "inside 'docker image inspect quire-sit
 # As for an update whose migrations aren't known to have left the database alone: undoing it restores
 # its backup from before
 inside "docker exec -e PGPASSWORD=$postgres_password quire-server-database-1 psql -U postgres -d quire_server -qc \"UPDATE server.site_update SET migrations_ran = NULL WHERE site = 'jane' AND status = 'done'\""
+# And a table the new version's migration added, with a key on the older one: undoing it leaves nothing of it
+site_sql 'CREATE TABLE public.comment (post int REFERENCES public.post (id))'
 since=$(inside 'date +%s')
 probe
 inside 'quire-server site:undo jane --yes 2>&1' | tee "$logs"/undo.log | sed 's/^/    /'
@@ -799,6 +805,7 @@ sed 's/^/    /' "$logs"/undo-probes.log
 check 'undoing it restores its backup with nothing of the site running' "said $logs/undo.log 'with the site stopped' && restored_offline $logs/undo-events.log jane"
 check 'meanwhile visitors wait, or get "back in a moment": never an error of the site' "grep -q ' 200\$' $logs/undo-probes.log && ! grep -vqE ' (200|503)\$' $logs/undo-probes.log"
 check 'undoing it puts the older version back' "grep -q 'as it was before its update' $logs/undo.log && inside 'grep -A1 \"\\\"name\\\": \\\"symfony/yaml\\\"\" /srv/quire/sites/jane/composer.lock' | grep -q '\"v8.1.0\"' && [ \"\$(inside \"curl -sk $resolve -o /dev/null -w '%{http_code}' https://jane.test/\")\" = 200 ]"
+check 'what the new version added to its database is gone, and its own table is back' "[ \"\$(site_sql \"SELECT to_regclass('public.comment') IS NULL AND to_regclass('public.post') IS NOT NULL\")\" = t ]"
 
 # A runtime image not signed by Quire's runtime workflow (a tag that never is): nothing is built on it.
 inside "sed -i '1a ARG RUNTIME=ghcr.io/quirecms/runtime:0.0-unsigned' /srv/quire/sites/jane/Dockerfile"
