@@ -84,6 +84,34 @@ final class SiteDatabaseRestoreTest extends KernelTestCase
         self::assertSame($public, $this->publicSchema(), 'The public schema is made again as PostgreSQL makes it.');
     }
 
+    /**
+     * @return iterable<string, array{string, string}>
+     */
+    public static function quireDependingOnTheRest(): iterable
+    {
+        yield 'a key on a table of the site\'s' => ['CREATE TABLE quire.note (post int REFERENCES public.post (id))', 'quire.note'];
+        yield 'a default calling a function of the site\'s' => ['CREATE FUNCTION public.one() RETURNS int LANGUAGE sql AS \'SELECT 1\'; CREATE TABLE quire.note (n int DEFAULT public.one())', 'quire.note'];
+        yield 'a view of a table of the site\'s' => ['CREATE VIEW quire.note AS SELECT id FROM public.post', 'quire.note'];
+    }
+
+    #[\PHPUnit\Framework\Attributes\DataProvider('quireDependingOnTheRest')]
+    public function testWhatInQuiresSchemaDependsOnTheRestIsNeverLostTheRestoreRefuses(string $statement, string $named): void
+    {
+        $this->site->executeStatement('CREATE SCHEMA quire');
+        $this->site->executeStatement('CREATE TABLE public.post (id int PRIMARY KEY)');
+        $this->dumpDatabase();
+        $this->site->executeStatement('CREATE TABLE public.comment (id int)');
+        $this->site->executeStatement($statement);
+
+        $restore = $this->restore($this->dump);
+
+        self::assertFalse($restore->isSuccessful());
+        self::assertStringContainsString('Nothing was restored', $restore->getErrorOutput());
+        self::assertStringContainsString($named, $restore->getErrorOutput(), 'It says what.');
+        self::assertNotNull($this->site->fetchOne("SELECT to_regclass('public.comment')"), 'The database is as it was.');
+        self::assertNotNull($this->site->fetchOne("SELECT to_regclass('quire.note')"));
+    }
+
     public function testADumpThatCantBeReadWholeChangesNothing(): void
     {
         $this->site->executeStatement('CREATE TABLE public.post (id int PRIMARY KEY)');
