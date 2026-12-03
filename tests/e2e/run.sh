@@ -1125,15 +1125,20 @@ jane_started=$(started_at jane-php-1)
 kim_started=$(started_at kim-php-1)
 # An update holds the server's lock, alone, from before it starts the release until that release runs
 # (ServerUpdater::swap): its agent's start finds every site's operations refused. Here a session of
-# PostgreSQL's holds it, for 150 s, across this release's start.
+# PostgreSQL's holds it, for 150 s, across this release's start. This release's files first, and its
+# PostgreSQL made again with them (its files' label differs from 0.6's): a start that makes PostgreSQL
+# again ends the session, and the lock with it, as it ends an update's.
+move_here
+inside 'cd /srv/quire/server && docker compose --env-file server.env up --detach --no-build --no-deps --wait --wait-timeout 300 database 2>&1' > "$logs"/up-database.log || { sed 's/^/    /' "$logs"/up-database.log; echo "PostgreSQL didn't start with this release's files: the lock can't be taken, and the rest of this run can't check anything."; exit 1; }
 postgres_password=$(inside "sed -n 's/^QUIRE_SERVER_POSTGRES_PASSWORD=//p' /srv/quire/server/server.env" | tr -d "'")
 inside "docker exec -d -e PGPASSWORD=$postgres_password quire-server-database-1 psql -U postgres -d quire_server -Atc \"SELECT pg_advisory_lock(hashtextextended('quire-server:server', 0)), pg_sleep(150)\""
 # Whether that lock is held, alone: an advisory lock's 64-bit key is its classid and objid
 held() { [ "$(inside "docker exec -e PGPASSWORD=$postgres_password quire-server-database-1 psql -U postgres -d quire_server -Atc \"SELECT count(*) FROM pg_locks WHERE locktype = 'advisory' AND granted AND mode = 'ExclusiveLock' AND (classid::bigint << 32 | objid::bigint) = hashtextextended('quire-server:server', 0)\"" 2>/dev/null)" = 1 ]; }
 for _ in $(seq 20); do held && break; sleep 0.5; done
 check 'the server'\''s lock is held, as by an update' held
-move_here
+database_id=$(inside "docker inspect quire-server-database-1 --format '{{.Id}}'")
 inside 'quire-server up 2>&1' > "$logs"/up-rollback.log || sed 's/^/    /' "$logs"/up-rollback.log
+check 'PostgreSQL ran on through its start, the lock with it' "[ \"\$(inside \"docker inspect quire-server-database-1 --format '{{.Id}}'\")\" = '$database_id' ]"
 inside 'rm -f /srv/quire/backups/server/swap.json'
 started || true
 inside 'quire-server logs agent 2>&1 | grep -v "^ *$" | tail -12' | sed 's/^/    /'
