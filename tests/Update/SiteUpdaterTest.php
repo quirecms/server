@@ -87,6 +87,13 @@ final class SiteUpdaterTest extends RegistryTestCase
     /** @var array<string, int> Migrations the database has run, by the image that ran them */
     private array $migrations = [self::OLD => 19, self::NEW => 19];
     private int $executed = 19;
+
+    /** @var array<string, int> The site's own migrations its database has run, by the image that ran them */
+    private array $siteMigrations = [self::OLD => 3, self::NEW => 3];
+    private int $siteExecuted = 3;
+
+    /** @var list<string> Images whose Quire doesn't report the site's own migrations (before 0.6) */
+    private array $withoutSiteMigrations = [];
     private bool $buildFails = false;
 
     /** quire:backup's exit code: 3 when some stored files aren't in its backup */
@@ -195,6 +202,7 @@ final class SiteUpdaterTest extends RegistryTestCase
                 $this->running = $this->tags['quire-sites/jane/php-prod'];
                 // Migrations run as it starts.
                 $this->executed = max($this->executed, $this->migrations[$this->running]);
+                $this->siteExecuted = max($this->siteExecuted, $this->siteMigrations[$this->running]);
 
                 return ScriptedRunner::ok($command);
             },
@@ -211,7 +219,7 @@ final class SiteUpdaterTest extends RegistryTestCase
             'docker compose exec' => fn (array $command, ?string $directory, ?string $inputFile): ProcessResult => \in_array($command[11] ?? '', $this->stopped, true) ? ScriptedRunner::failed($command, \sprintf("service \"%s\" is not running\n", $command[11])) : match ($command[11] ?? '') {
                 'php' => \in_array($this->running, $this->healthy, true) ? ScriptedRunner::ok($command) : ScriptedRunner::failed($command, "/_quire/health: 500\n"),
                 'bin/console' => match ($command[12] ?? '') {
-                    'quire:about' => ScriptedRunner::ok($command, (string) json_encode(['contract' => $this->contracts[$this->running] ?? 1, 'migrations' => ['executed' => $this->executed, 'pending' => 0]])),
+                    'quire:about' => ScriptedRunner::ok($command, (string) json_encode(['contract' => $this->contracts[$this->running] ?? 1, 'migrations' => ['executed' => $this->executed, 'pending' => 0] + (\in_array($this->running, $this->withoutSiteMigrations, true) ? [] : ['site' => ['executed' => $this->siteExecuted, 'pending' => 0]])])),
                     'quire:restore' => $this->restore($command, $inputFile),
                     'quire:backup' => new ProcessResult($command, $this->backupExit, 0 === $this->backupExit ? '' : " [WARNING] 1 stored file(s) were missing, so the backup has no good copy of them:\n           media:ab/cd.jpg\n", ''),
                     default => ScriptedRunner::ok($command),
@@ -442,6 +450,60 @@ final class SiteUpdaterTest extends RegistryTestCase
 
         self::assertSame(self::OLD, $this->running);
         self::assertSame([], $this->restored, 'Nothing changed in its database: nothing lost to a restore.');
+    }
+
+    public function testAVersionThatRanOnlyTheSitesOwnMigrationsIsRolledBackWithItsBackup(): void
+    {
+        $this->healthy = [self::OLD];
+        $this->siteMigrations[self::NEW] = 4;
+
+        try {
+            $this->updater()->update($this->plan(), false, 'cli', 'darko', static fn (): null => null);
+            self::fail('It didn\'t fail.');
+        } catch (UpdateFailed $e) {
+            self::assertTrue($e->restored, 'Rolled back.');
+        }
+
+        self::assertSame(self::OLD, $this->running);
+        self::assertCount(1, $this->restored, 'Its database as before the update: its own new migration ran.');
+        self::assertSame(3, $this->siteExecuted);
+    }
+
+    public function testAVersionWhoseQuireDoesntReportTheSitesOwnMigrationsIsRolledBackWithItsBackup(): void
+    {
+        // Its migrations may have run: the count of the site's own isn't known.
+        $this->healthy = [self::OLD];
+        $this->withoutSiteMigrations = [self::OLD, self::NEW];
+
+        try {
+            $this->updater()->update($this->plan(), false, 'cli', 'darko', static fn (): null => null);
+            self::fail('It didn\'t fail.');
+        } catch (UpdateFailed $e) {
+            self::assertTrue($e->restored, 'Rolled back.');
+        }
+
+        self::assertSame(self::OLD, $this->running);
+        self::assertCount(1, $this->restored, 'Its database as before the update: the site\'s own migrations may have run.');
+    }
+
+    public function testAnUpdateFromAQuireThatDoesntReportTheSitesOwnMigrationsMayHaveChangedTheDatabase(): void
+    {
+        $this->withoutSiteMigrations = [self::OLD];
+
+        $this->updater()->update($this->plan(), false, 'cli', 'darko', static fn (): null => null);
+
+        $update = $this->updates->undoable($this->name);
+        self::assertNotNull($update);
+        self::assertNull($update['migrations_ran'], 'Not known: undoing it restores its backup.');
+    }
+
+    public function testAnUpdateThatRanOnlyTheSitesOwnMigrationsChangedTheDatabase(): void
+    {
+        $this->siteMigrations[self::NEW] = 4;
+
+        $this->updater()->update($this->plan(), false, 'cli', 'darko', static fn (): null => null);
+
+        self::assertTrue($this->updates->undoable($this->name)['migrations_ran'] ?? null, 'Undoing it restores its backup.');
     }
 
     public function testWhenRollingBackFailsTooTheSiteIsMarkedFailed(): void
@@ -1134,6 +1196,7 @@ final class SiteUpdaterTest extends RegistryTestCase
         $this->restored[] = $inputFile;
         $this->stoppedAtRestore = $this->stopped;
         $this->executed = $this->migrations[self::OLD];
+        $this->siteExecuted = $this->siteMigrations[self::OLD];
 
         return ScriptedRunner::ok($command);
     }

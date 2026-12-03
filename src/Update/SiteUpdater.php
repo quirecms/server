@@ -622,9 +622,10 @@ final readonly class SiteUpdater
      * It failed once started: the files and the image it had, and its backup when migrations may have
      * changed its database. Always throws.
      *
-     * @param \Closure(): void $revert
+     * @param \Closure(): void                  $revert
+     * @param array{quire: int, site: int}|null $migrationsBefore
      */
-    private function rollBack(SiteProject $project, Site $site, string $what, string $image, string $before, \Closure $revert, ?string $backup, ?int $migrationsBefore, Operation $operation, \Throwable $cause): never
+    private function rollBack(SiteProject $project, Site $site, string $what, string $image, string $before, \Closure $revert, ?string $backup, ?array $migrationsBefore, Operation $operation, \Throwable $cause): never
     {
         try {
             // Whether the new version's migrations ran, asked of it while it may still answer.
@@ -790,17 +791,22 @@ final readonly class SiteUpdater
     }
 
     /**
-     * How many migrations its database has run, from quire:about (sites keeping the server contract);
-     * null when it isn't known.
+     * How many migrations its database has run, from quire:about (sites keeping the server contract):
+     * Quire's and its extensions', and the site's own. Null when either isn't known, as with a Quire
+     * whose report doesn't count the site's own: any migration may then have run.
+     *
+     * @return array{quire: int, site: int}|null
      */
-    private function executedMigrations(SiteProject $project): ?int
+    private function executedMigrations(SiteProject $project): ?array
     {
         try {
             $result = $this->compose->exec($project, self::PHP, ['bin/console', 'quire:about', '--format=json'], timeout: 120);
             $about = $result->successful() ? json_decode($result->output, true) : null;
-            $executed = \is_array($about) && \is_array($about['migrations'] ?? null) ? ($about['migrations']['executed'] ?? null) : null;
+            $migrations = \is_array($about) && \is_array($about['migrations'] ?? null) ? $about['migrations'] : [];
+            $quire = $migrations['executed'] ?? null;
+            $site = \is_array($migrations['site'] ?? null) ? ($migrations['site']['executed'] ?? null) : null;
 
-            return \is_int($executed) ? $executed : null;
+            return \is_int($quire) && \is_int($site) ? ['quire' => $quire, 'site' => $site] : null;
         } catch (\Throwable) {
             return null;
         }
