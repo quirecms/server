@@ -773,6 +773,9 @@ check 'its log has the steps, and no secret' "inside 'quire-server operations $o
 echo '== Updating the site'
 check 'its versions are recorded in its folder' "inside 'test -f /srv/quire/sites/jane/composer.lock'"
 check 'the front door says "back in a moment" while a site is down' "inside 'docker stop jane-php-1 >/dev/null' && inside \"curl -sk $resolve -D- https://jane.test/\" | grep -q '^HTTP/2 503' && inside \"curl -sk $resolve https://jane.test/\" | grep -q 'Back in a moment'; inside 'docker start jane-php-1 >/dev/null; sleep 15'"
+# An update replaces the release's files, the front door's among them: it still finds its page
+inside 'cd /srv/quire/server && cp -Rp front /root/front.new && rm -rf front && mv /root/front.new front && quire-server up >/dev/null 2>&1'
+check 'and still does once an update replaced its files' "inside 'docker stop jane-php-1 >/dev/null' && inside \"curl -sk $resolve -D- https://jane.test/\" | grep -q '^HTTP/2 503' && inside \"curl -sk $resolve https://jane.test/\" | grep -q 'Back in a moment'; inside 'docker start jane-php-1 >/dev/null; sleep 15'"
 check 'with a domain public DNS knows too, not a loop to the front door itself' "inside 'docker stop jane-php-1 >/dev/null' && [ \"\$(inside \"curl -sk --resolve jane.127.0.0.1.sslip.io:443:127.0.0.1 -o /dev/null -w '%{http_code}' https://jane.127.0.0.1.sslip.io/\")\" = 503 ]; inside 'docker start jane-php-1 >/dev/null; sleep 15'"
 # An older Symfony YAML with a known vulnerability, as if the site had been made a while ago: built and
 # running. (Composer refuses such versions: --no-blocking, only here, to make the site an old one.)

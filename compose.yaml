@@ -30,6 +30,11 @@ services:
   front:
     image: caddy:2.11.9-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0
     restart: unless-stopped
+    # The checksums of the release's files it mounts (tests/Docker/MountedReleaseFilesTest): an update
+    # replaces them, and a running container keeps those it started with, so it's made again when they
+    # change. Files only: a folder the update replaced would be empty in it.
+    labels:
+      org.quirecms.server.files: "sha256:fcb8b67b2736daf97986e2ce714957330d81f3ee1ab0fd625f9e8205ccd7b441"
     depends_on:
       update-from-0.6-or-later: {condition: service_completed_successfully}
     ports:
@@ -43,7 +48,7 @@ services:
       QUIRE_SERVER_TLS_GLOBAL: ${QUIRE_SERVER_TLS_GLOBAL:-}
     volumes:
       - ./front/Caddyfile:/etc/caddy/Caddyfile:ro
-      - ./front/pages:/etc/caddy/pages:ro
+      - ./front/pages/unavailable.html:/etc/caddy/pages/unavailable.html:ro
       - ${QUIRE_SERVER_ROOT:-/srv/quire}/server/domains:/srv/quire/server/domains:ro
       - front_data:/data
       - front_config:/config
@@ -193,6 +198,9 @@ services:
   gate:
     image: ghcr.io/yorvolabs/yorvogate:0.4.0@sha256:59f2399f2ad1930f67ee278c38edb9070187be1bba5a32e77b2522ae95e046c2
     restart: unless-stopped
+    # Made again when its policy changes (as the front door's)
+    labels:
+      org.quirecms.server.files: "sha256:f56e9603ad502499d754f06ad73f8527b8622cfb1105df2fa16ef7cfe1413afe"
     depends_on:
       update-from-0.6-or-later: {condition: service_completed_successfully}
     user: "0:0"
@@ -253,6 +261,9 @@ services:
   database:
     image: postgres:18-alpine@sha256:123b17998ccaf47e53b502e8c6a1e79afd8f579c6f3eec83c563da026f957395
     restart: unless-stopped
+    # Made again when its logins' rules or its first start's script change (as the front door's)
+    labels:
+      org.quirecms.server.files: "sha256:47c39798d55d17d94f85a72f8907a7def0aca8aaafb90caf382fb157f676b9ce"
     environment:
       POSTGRES_USER: postgres
       POSTGRES_PASSWORD: ${QUIRE_SERVER_POSTGRES_PASSWORD:?Set QUIRE_SERVER_POSTGRES_PASSWORD in server.env}
