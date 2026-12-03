@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Quire\Server\Tests\Update;
 
 use Quire\Server\Backup\SiteDatabaseDumps;
+use Quire\Server\Database\DatabaseRestore;
 use Quire\Server\Database\SiteDatabases;
 use Quire\Server\Docker\Builders;
 use Quire\Server\Docker\Compose;
@@ -908,6 +909,7 @@ final class SiteUpdaterTest extends RegistryTestCase
         self::assertCount(1, $restores);
         self::assertSame(substr($this->restored[0], 0, -4).'.database.dump', $restores[0]['inputFile']);
         self::assertContains('--username=site_jane', $restores[0]['command']);
+        self::assertSame(['sh', '-c', DatabaseRestore::SCRIPT, 'restore', 'quire', '--host=127.0.0.1', '--username=site_jane', '--dbname=site_jane'], \array_slice($restores[0]['command'], -8), 'Whole, Quire\'s schema kept: the script SiteDatabaseRestoreTest runs on a real PostgreSQL.');
         self::assertSame('the-site-password', $restores[0]['env']['PGPASSWORD'] ?? null, 'In the environment, never an argument.');
         $quire = array_key_last(array_filter($this->runner->runs, static fn (array $run): bool => \in_array('quire:restore', $run['command'], true)));
         self::assertGreaterThan($quire, array_search('docker exec --interactive', $this->runner->keys(), true));

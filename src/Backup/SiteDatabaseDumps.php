@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Quire\Server\Backup;
 
+use Quire\Server\Database\DatabaseRestore;
 use Quire\Server\Docker\Compose;
 use Quire\Server\Docker\SiteProject;
 use Quire\Server\Process\Durable;
@@ -22,6 +23,9 @@ use Quire\Server\Site\SiteName;
  */
 final readonly class SiteDatabaseDumps
 {
+    /** Quire's own schema: its backup holds it, and quire:restore has put it back before a dump is restored */
+    private const string QUIRE = 'quire';
+
     /** Where a dump is made in PostgreSQL's container, before it's copied out */
     private const string INSIDE = '/tmp/quire-site-database-';
 
@@ -46,7 +50,7 @@ final readonly class SiteDatabaseDumps
     public function dump(SiteProject $project, string $mode, string $file): void
     {
         $inside = self::INSIDE.bin2hex(random_bytes(6)).'.dump';
-        $options = ['--format=custom', '--exclude-schema=quire', '--no-owner', '--no-privileges', '--file='.$inside];
+        $options = ['--format=custom', '--exclude-schema='.self::QUIRE, '--no-owner', '--no-privileges', '--file='.$inside];
 
         if (Site::OWN_DATABASE === $mode) {
             try {
@@ -73,24 +77,24 @@ final readonly class SiteDatabaseDumps
     }
 
     /**
-     * Replaces what the dump has in the site's database (the objects it holds are dropped first; Quire's
-     * schema isn't among them).
+     * Replaces everything in the site's database but Quire's schema with what the dump has, whole
+     * (DatabaseRestore): what a newer version added there is gone too.
      *
      * @param string                        $mode   Site::SHARED_DATABASE or Site::OWN_DATABASE
      * @param (\Closure(string): void)|null $output
      */
     public function restore(SiteProject $project, string $mode, string $file, ?\Closure $output = null): void
     {
-        $options = ['--clean', '--if-exists', '--no-owner', '--no-privileges', '--exit-on-error'];
-
         if (Site::OWN_DATABASE === $mode) {
-            $this->compose->exec($project, 'database', ['sh', '-c', 'pg_restore -U "$POSTGRES_USER" --dbname="$POSTGRES_DB" "$@"', 'pg_restore', ...$options], $output, 3600, $file)->orFail('Restoring the site\'s database');
+            // The site's PostgreSQL knows its role and database (its environment)
+            $script = 'set -- "$1" --username="$POSTGRES_USER" --dbname="$POSTGRES_DB"'."\n".DatabaseRestore::SCRIPT;
+            $this->compose->exec($project, 'database', ['sh', '-c', $script, 'restore', self::QUIRE], $output, 3600, $file)->orFail('Restoring the site\'s database');
 
             return;
         }
 
         [$container, $role, $password] = $this->shared($project);
-        $this->docker(['exec', '--interactive', '-e', 'PGPASSWORD', $container, 'pg_restore', '--host=127.0.0.1', '--username='.$role, '--dbname='.$role, ...$options], $password, 3600, $file, $output)->orFail('Restoring the site\'s database');
+        $this->docker(['exec', '--interactive', '-e', 'PGPASSWORD', $container, 'sh', '-c', DatabaseRestore::SCRIPT, 'restore', self::QUIRE, '--host=127.0.0.1', '--username='.$role, '--dbname='.$role], $password, 3600, $file, $output)->orFail('Restoring the site\'s database');
     }
 
     /**

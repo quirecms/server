@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Quire\Server\Tests\ServerUpdate;
 
 use Quire\Server\Console\ServerUpdateCommand;
+use Quire\Server\Database\DatabaseRestore;
 use Quire\Server\Operation\OperationLog;
 use Quire\Server\Process\ProcessResult;
 use Quire\Server\Process\SymfonyProcessRunner;
@@ -782,7 +783,7 @@ final class ServerUpdaterTest extends RegistryTestCase
     private function restore(array $command, string $dump): ProcessResult
     {
         self::assertNull($this->agent, 'The agent is stopped while its database is restored.');
-        self::assertSame(['database', 'sh', '-c', ServerStack::RESTORE, 'restore-registry', 'quire_server'], \array_slice($command, -6), 'The registry is restored whole, by the script RegistryRestoreTest runs on a real PostgreSQL.');
+        self::assertSame(['database', 'sh', '-c', DatabaseRestore::SCRIPT, 'restore-registry', '', '--username=postgres', '--dbname=quire_server'], \array_slice($command, -8), 'The registry is restored whole, by the script RegistryRestoreTest runs on a real PostgreSQL.');
 
         if ($this->restoreFails) {
             return ScriptedRunner::failed($command, 'pg_restore: error: could not connect');
