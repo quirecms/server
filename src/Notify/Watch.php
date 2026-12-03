@@ -10,6 +10,7 @@ use Quire\Server\Backup\OffsiteBackups;
 use Quire\Server\Host\HostUpdates;
 use Quire\Server\Host\Memory;
 use Quire\Server\Registry\Schema;
+use Quire\Server\ServerUpdate\ServerSwap;
 use Quire\Server\Site\ServerPaths;
 
 /**
@@ -18,8 +19,9 @@ use Quire\Server\Site\ServerPaths;
  * at night) is the latest operation of its kind having failed; a later one that succeeds, whoever ran
  * it, ends it. Also: nightly backups that stopped running, certificates that don't come or aren't
  * renewed, a disk filling up, memory running out, the machine missing its fixes (a restart pending,
- * Docker older than its fixes, its updates stopped: HostUpdates), and what the nightly checks of the
- * backups found (Checks).
+ * Docker older than its fixes, its updates stopped: HostUpdates), an update of the server cut short or
+ * that can't be told from one running (ServerSwap), and what the nightly checks of the backups found
+ * (Checks).
  */
 final readonly class Watch
 {
@@ -69,6 +71,7 @@ final readonly class Watch
         private ?\Closure $disk = null,
         private ?Memory $memory = null,
         private ?HostUpdates $host = null,
+        private ?ServerSwap $swap = null,
     ) {
     }
 
@@ -77,7 +80,7 @@ final readonly class Watch
      */
     public function problems(): array
     {
-        return [...$this->failures(), ...$this->lateBackups(), ...$this->certificatesProblems(), ...$this->diskProblems(), ...$this->memoryProblems(), ...($this->host?->problems() ?? []), ...$this->checks->problems($this->backups->configured())];
+        return [...$this->failures(), ...$this->lateBackups(), ...$this->certificatesProblems(), ...$this->diskProblems(), ...$this->memoryProblems(), ...($this->host?->problems() ?? []), ...($this->swap?->problems() ?? []), ...$this->checks->problems($this->backups->configured())];
     }
 
     /**

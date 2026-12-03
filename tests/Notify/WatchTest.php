@@ -10,17 +10,21 @@ use Quire\Server\Notify\Certificates;
 use Quire\Server\Notify\Problem;
 use Quire\Server\Notify\Watch;
 use Quire\Server\Operation\OperationLog;
+use Quire\Server\Process\ProcessResult;
 use Quire\Server\Registry\SiteRegistry;
+use Quire\Server\ServerUpdate\ServerSwap;
 use Quire\Server\Site\Domain;
 use Quire\Server\Site\ServerPaths;
 use Quire\Server\Site\Site;
 use Quire\Server\Site\SiteName;
 use Quire\Server\Tests\Registry\RegistryTestCase;
+use Quire\Server\Tests\ScriptedRunner;
 use Symfony\Component\Filesystem\Filesystem;
 
 final class WatchTest extends RegistryTestCase
 {
     private ?string $meminfo = null;
+    private ?ServerSwap $swap = null;
 
     private OperationLog $operations;
     private SiteRegistry $registry;
@@ -181,13 +185,29 @@ final class WatchTest extends RegistryTestCase
         new Filesystem()->remove($this->meminfo);
     }
 
+    public function testAnUpdateOfTheServerCutShortIsAProblem(): void
+    {
+        $root = sys_get_temp_dir().'/quire-watch-swap-'.bin2hex(random_bytes(6));
+        new Filesystem()->dumpFile($root.'/backups/server/swap.json', "{}\n");
+        $this->swap = new ServerSwap(new ScriptedRunner(['docker ps' => static fn (array $command): ProcessResult => ScriptedRunner::ok($command, '')]), 'unix:///gate.sock', $root, 'quire-server-agent');
+
+        try {
+            self::assertStringContainsString('quire-server update --undo', $this->problems()['server.update.cut-short']->advice ?? '');
+
+            new Filesystem()->remove($root.'/backups/server/swap.json');
+            self::assertSame([], $this->problems());
+        } finally {
+            new Filesystem()->remove($root);
+        }
+    }
+
     /**
      * @return array<string, Problem>
      */
     private function problems(bool $backups = false): array
     {
         $settings = $backups ? new BackupSettings('s3:https://s3.example/bucket', 'key', 'secret', str_repeat('p', 20)) : new BackupSettings('', '', '', '');
-        $watch = new Watch($this->connection, $settings, new Certificates($this->certificates), new ServerPaths('/srv/quire'), new \Quire\Server\Notify\Checks($this->connection, $this->schema), $this->schema, fn (): \DateTimeImmutable => $this->now, fn (): array => $this->disk, null === $this->meminfo ? null : new \Quire\Server\Host\Memory(meminfo: $this->meminfo));
+        $watch = new Watch($this->connection, $settings, new Certificates($this->certificates), new ServerPaths('/srv/quire'), new \Quire\Server\Notify\Checks($this->connection, $this->schema), $this->schema, fn (): \DateTimeImmutable => $this->now, fn (): array => $this->disk, null === $this->meminfo ? null : new \Quire\Server\Host\Memory(meminfo: $this->meminfo), swap: $this->swap);
         $problems = [];
 
         foreach ($watch->problems() as $problem) {

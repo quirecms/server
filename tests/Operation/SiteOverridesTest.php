@@ -17,6 +17,7 @@ use Quire\Server\Registry\RuntimeFloors;
 use Quire\Server\Registry\SiteLock;
 use Quire\Server\Registry\SiteNetworks;
 use Quire\Server\Registry\SiteRegistry;
+use Quire\Server\ServerUpdate\ServerSwap;
 use Quire\Server\Site\Domain;
 use Quire\Server\Site\ServerPaths;
 use Quire\Server\Site\Site;
@@ -296,6 +297,31 @@ final class SiteOverridesTest extends RegistryTestCase
     }
 
     /**
+     * The same when the update's start made PostgreSQL again, which ended its connection and its lock:
+     * its record, with its updater running, refuses each site all the same. Once the record is gone,
+     * a retry writes them.
+     */
+    public function testASiteRefusedByAnUpdatesRecordIsSaidBusyAndLeftAsItIs(): void
+    {
+        $this->site('jane', 'jane', Site::SHARED_DATABASE);
+        $before = (string) file_get_contents($this->paths->site(new SiteName('jane')).'/'.SiteFiles::OVERRIDE);
+        new Filesystem()->dumpFile($this->root.'/backups/server/swap.json', "{}\n");
+        // Its updater runs, of the release updated from
+        $this->runner->script['docker ps'] = static fn (): ProcessResult => ScriptedRunner::ok(['docker', 'ps'], "ghcr.io/quirecms/server@sha256:2222222222222222222222222222222222222222222222222222222222222222\n");
+        $lock = new SiteLock($this->connection, $this->schema, new ServerSwap($this->runner, 'unix:///gate.sock', $this->root, 'quire-server-agent'));
+
+        $outcome = $this->subject($lock)->refresh();
+
+        self::assertSame([], $outcome->failed);
+        self::assertSame(['jane'], $outcome->busy);
+        self::assertSame($before, file_get_contents($this->paths->site(new SiteName('jane')).'/'.SiteFiles::OVERRIDE), 'Left as it was.');
+        self::assertNotContains('docker compose up', $this->runner->keys());
+
+        new Filesystem()->remove($this->root.'/backups/server/swap.json');
+        self::assertEquals(new RefreshOutcome(done: ['jane']), $this->subject($lock)->refresh(['jane']));
+    }
+
+    /**
      * A site the lock refused that's gone by its retry (removed, or no longer running) has nothing
      * to be done: it isn't said written, nor failed, nor busy, and nothing of it is touched.
      */
@@ -348,8 +374,8 @@ final class SiteOverridesTest extends RegistryTestCase
         new Filesystem()->dumpFile($this->paths->site(new SiteName($name)).'/'.SiteFiles::ENV_FILE, "COMPOSE_FILE='compose.yaml:compose.server.yaml'\nCOMPOSE_PROJECT_NAME='".$project."'\n");
     }
 
-    private function subject(): SiteOverrides
+    private function subject(?SiteLock $lock = null): SiteOverrides
     {
-        return new SiteOverrides($this->registry, new SiteFiles(), $this->paths, new Images($this->runner, GateFixture::gate($this->runner, $this->root, 'jane', 'demo-x', 'gone')), new SiteLock($this->connection, $this->schema), new Compose($this->runner, new ComposePolicy(), new ComposeFiles(), new RuntimeImages($this->runner, new RuntimeFloors($this->connection, $this->schema)), new RuntimeBuilds($this->connection, $this->schema), GateFixture::gate($this->runner, $this->root, 'jane', 'demo-x', 'gone'), GateFixture::builders($this->runner, $this->root)), GateFixture::links($this->runner, $this->connection, $this->schema), GateFixture::gate($this->runner, $this->root, 'jane', 'demo-x', 'gone'), new SiteNetworks($this->connection, $this->schema));
+        return new SiteOverrides($this->registry, new SiteFiles(), $this->paths, new Images($this->runner, GateFixture::gate($this->runner, $this->root, 'jane', 'demo-x', 'gone')), $lock ?? new SiteLock($this->connection, $this->schema), new Compose($this->runner, new ComposePolicy(), new ComposeFiles(), new RuntimeImages($this->runner, new RuntimeFloors($this->connection, $this->schema)), new RuntimeBuilds($this->connection, $this->schema), GateFixture::gate($this->runner, $this->root, 'jane', 'demo-x', 'gone'), GateFixture::builders($this->runner, $this->root)), GateFixture::links($this->runner, $this->connection, $this->schema), GateFixture::gate($this->runner, $this->root, 'jane', 'demo-x', 'gone'), new SiteNetworks($this->connection, $this->schema));
     }
 }

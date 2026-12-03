@@ -1207,6 +1207,41 @@ inside 'docker logs quire-server-agent-1 2>&1' | grep -iE 'back on its link|erro
 } > "$logs"/containers-back.log 2>&1 || true
 check "both sites are served by $to's front door again, with no deploy" "grep -q 'jane at once: 200 served' $logs/served-back.log && grep -q 'kim at once: 200 served' $logs/served-back.log # $logs/served-back.log $logs/agent-back.log $logs/front-back.log $logs/containers-back.log $logs/gate-back-sites.log"
 check 'a site'\''s own command works through its scope' "inside 'quire-server site:console jane quire:about 2>&1' | grep -q 'Quire'"
+
+# An update to this release whose start makes PostgreSQL again (this release's files label differs from
+# $to's): the update's lock ends with PostgreSQL's session, while this release's agent starts. Its record
+# and its updater, of $to's image (the release updated from, not this one's), hold the sites all the same.
+# Then its version check fails: the updater puts $to back, over sites this release never touched.
+echo "== An update that makes PostgreSQL again: its record holds the sites, and its rollback finds them as they were"
+inside "printf '{\"from\":\"%s\",\"to\":\"dev\"}\n' $to > /srv/quire/backups/server/swap.json && chmod 600 /srv/quire/backups/server/swap.json"
+updater_image=$(inside "docker inspect quire-server-agent-1 --format '{{.Config.Image}}'")
+inside "docker run --detach --name quire-server-updater --label com.docker.compose.project=quire-server --label com.docker.compose.service=updater --network none --entrypoint sleep $updater_image 900" >/dev/null
+check "its updater runs, of $to's image" "inside \"docker inspect quire-server-updater --format '{{.Config.Image}}'\" | grep -q '^ghcr.io/quirecms/server@sha256:'"
+overrides() { inside 'sha256sum /srv/quire/sites/jane/compose.server.yaml /srv/quire/sites/kim/compose.server.yaml'; }
+overrides_before=$(overrides)
+jane_started=$(started_at jane-php-1)
+kim_started=$(started_at kim-php-1)
+untouched() { [ "$(overrides)" = "$overrides_before" ] && [ "$(started_at jane-php-1)" = "$jane_started" ] && [ "$(started_at kim-php-1)" = "$kim_started" ]; }
+database_id=$(inside "docker inspect quire-server-database-1 --format '{{.Id}}'")
+move_here
+inside 'quire-server up 2>&1' > "$logs"/up-record.log || sed 's/^/    /' "$logs"/up-record.log
+started || true
+check 'PostgreSQL was made again by its start: no lock of the update'\''s is left' "[ \"\$(inside \"docker inspect quire-server-database-1 --format '{{.Id}}'\")\" != '$database_id' ]"
+for _ in $(seq 60); do inside 'quire-server logs agent 2>&1' | tr -s ' \n' '  ' | grep -q 'is written again once the server.s update' && break; sleep 2; done
+inside 'quire-server logs agent 2>&1' > "$logs"/agent-record.log || true
+check 'its start leaves the sites to its rounds' "said $logs/agent-record.log 'is written again once the server.s update' # $logs/agent-record.log"
+# Its rounds come each minute: one at least, and still nothing of the sites changes
+sleep 75
+inside 'quire-server logs agent 2>&1' > "$logs"/agent-record.log || true
+check 'a round later, its sites are as they were: their compose.server.yaml, their containers' "untouched # $logs/agent-record.log"
+check 'and no round wrote them' "! said $logs/agent-record.log 'is written as this release does' # $logs/agent-record.log"
+# Its version check fails: the updater puts $to back and starts it, then removes its record, and ends
+put_back
+inside 'quire-server up 2>&1' > "$logs"/up-record-back.log || sed 's/^/    /' "$logs"/up-record-back.log
+inside 'rm -f /srv/quire/backups/server/swap.json && docker rm --force quire-server-updater' >/dev/null
+started || true
+check "it runs $to again, its sites as they were: nothing of the release that failed" "inside 'quire-server version' | grep -q \"^Quire Server $to\" && untouched"
+check 'both sites are served' 'served jane && served kim'
 fi
 
 if want adopt; then

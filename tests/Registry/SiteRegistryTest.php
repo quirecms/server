@@ -5,12 +5,16 @@ declare(strict_types=1);
 namespace Quire\Server\Tests\Registry;
 
 use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
+use Quire\Server\Process\ProcessResult;
 use Quire\Server\Registry\LockBusy;
 use Quire\Server\Registry\SiteLock;
 use Quire\Server\Registry\SiteRegistry;
+use Quire\Server\ServerUpdate\ServerSwap;
 use Quire\Server\Site\Domain;
 use Quire\Server\Site\Site;
 use Quire\Server\Site\SiteName;
+use Quire\Server\Tests\ScriptedRunner;
+use Symfony\Component\Filesystem\Filesystem;
 
 final class SiteRegistryTest extends RegistryTestCase
 {
@@ -147,5 +151,48 @@ final class SiteRegistryTest extends RegistryTestCase
 
         self::assertSame(['jane', 'kim', 'jane again'], $ran, 'Other sites aren\'t held up; the lock is released afterwards.');
         $other->close();
+    }
+
+    /**
+     * An update whose start made PostgreSQL again has no lock there any more: its record, with its
+     * updater running, refuses every site's operation all the same, as the lock would. Without them,
+     * operations run.
+     */
+    public function testNoOperationRunsWhileAnUpdatesRecordSaysItRunsThoughPostgresqlHoldsNoLock(): void
+    {
+        $root = sys_get_temp_dir().'/quire-lock-'.bin2hex(random_bytes(6));
+        new Filesystem()->mkdir($root.'/backups/server');
+        file_put_contents($root.'/backups/server/swap.json', "{}\n");
+        $updater = 'ghcr.io/quirecms/server@sha256:2222222222222222222222222222222222222222222222222222222222222222';
+        $runner = new ScriptedRunner(['docker ps' => static function (array $command) use (&$updater): ProcessResult {
+            return ScriptedRunner::ok($command, $updater);
+        }]);
+        $lock = new SiteLock($this->connection, $this->schema, new ServerSwap($runner, 'unix:///gate.sock', $root, 'ghcr.io/quirecms/server@sha256:1111111111111111111111111111111111111111111111111111111111111111'));
+        $ran = false;
+
+        try {
+            try {
+                $lock->run(new SiteName('jane'), static function () use (&$ran): void {
+                    $ran = true;
+                });
+                self::fail('An operation ran during an update.');
+            } catch (LockBusy $e) {
+                self::assertSame(LockBusy::server()->getMessage(), $e->getMessage());
+            }
+
+            self::assertFalse($ran);
+            $other = new SiteLock($this->otherConnection(), $this->schema);
+            self::assertTrue($other->lockServer(), 'PostgreSQL holds no lock of it: the record alone refused it.');
+            $other->unlockServer();
+
+            // The updater gone (the machine stopped mid-update): the record left behind holds nothing
+            $updater = '';
+            $lock->run(new SiteName('jane'), static function () use (&$ran): void {
+                $ran = true;
+            });
+            self::assertTrue($ran);
+        } finally {
+            new Filesystem()->remove($root);
+        }
     }
 }

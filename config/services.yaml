@@ -141,6 +141,17 @@ services:
             $dockerHost: '%env(DOCKER_HOST)%'
             $postgresPassword: '%env(QUIRE_SERVER_POSTGRES_PASSWORD)%'
 
+    # Whether an update of the server runs, apart from its lock: its record, and its updater's container
+    Quire\Server\ServerUpdate\ServerSwap:
+        arguments:
+            $dockerHost: '%env(DOCKER_HOST)%'
+            $root: '%quire_server.root%'
+            $image: '%env(default:quire_server.agent_image:QUIRE_SERVER_IMAGE)%'
+
+    Quire\Server\Registry\SiteLock:
+        arguments:
+            $swap: '@Quire\Server\ServerUpdate\ServerSwap'
+
     Quire\Server\ServerUpdate\ServerUpdater:
         arguments:
             $root: '%quire_server.root%'
