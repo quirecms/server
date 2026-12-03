@@ -4,6 +4,10 @@ All notable changes to Quire Server. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+## [0.7.2] - 2026-12-03
+
+A site's background jobs are paused while it's updated, rebuilt, deployed or undone, and every restore of a site's backup runs with nothing of the site running: no request or job writes after the backup, into a database half restored, or with the old version's code on the new version's database. Update every server to it before any site goes to Quire 0.6. It updates only a server on 0.6.0 or later.
+
 ### Fixed
 
 - **A site is restored with nothing of it running.** Every restore of a site's backup (undoing an update, a rolled back update whose migrations may have run, one put back after the agent was cut short, `backups:restore`, and a restore as a new site) now stops the site's web container and its worker first, and restores in a container of its own, made from the site's image. The site starts again only once its database and files are the backup's. Before, the site kept answering during the restore, and after a failed update its worker ran the old version's code on the new version's database while it was replaced: a request or a job could write into a database half restored. Visitors meanwhile get the front door's "back in a moment" page, as during an update.
@@ -12,15 +16,8 @@ All notable changes to Quire Server. The format follows [Keep a Changelog](https
 
 ### Changed
 
-- **A site's job worker gets 30 seconds to finish its job when it's stopped** (an update, a restore), in the Compose file the server writes for each site: every site gets it as the agent starts after the server's update, and is started again with it. With PHP's `pcntl`, which Quire's runtime images have since 2 December 2026 (a site gets it at its next update or rebuild), the worker finishes the job it's running and stops; one still running after 30 seconds is stopped, and the job runs again later. A site's services may take at most 2 minutes to stop (`stop_grace_period`): a site can't hold the server's updates and restores up for longer.
-
-## [0.7.2] - 2026-12-02
-
-A site's background jobs are paused while it's updated, rebuilt, deployed or undone, so none writes after the backup or runs the old version's code on the new version's database. Update every server to it before any site goes to Quire 0.6. It updates only a server on 0.6.0 or later.
-
-### Changed
-
 - **A site's background jobs are paused while it's updated, rebuilt or deployed:** its worker stops before the backup and starts again with the new version, or with the old one when the update is rolled back. No job writes after the backup is taken, and none runs the old version's code on a database the new version's migrations changed, e.g. a write that left out a time the database no longer fills in by itself (Quire 0.6). Jobs queued meanwhile run once it starts again. The site keeps answering until the new version starts, as before. Undoing an update pauses them too, until the site's backup from before the update is restored.
+- **A site's job worker gets 30 seconds to finish its job when it's stopped** (an update, a restore), in the Compose file the server writes for each site: every site gets it as the agent starts after the server's update, and is started again with it. With PHP's `pcntl`, which Quire's runtime images have since 2 December 2026 (a site gets it at its next update or rebuild), the worker finishes the job it's running and stops; one still running after 30 seconds is stopped, and the job runs again later. A site's services may take at most 2 minutes to stop (`stop_grace_period`): a site can't hold the server's updates and restores up for longer.
 - The agent's image has the Docker CLI 29.10.1, Composer 2.11.3, cosign 3.1.6 and Symfony's HTTP client 8.1.13.
 
 ### Upgrading
@@ -30,7 +27,9 @@ A site's background jobs are paused while it's updated, rebuilt, deployed or und
 
 ### Known limits
 
-- **If the agent itself stops while it undoes a site's update** (the machine loses power, the agent's container is killed), the site's job worker can stay stopped: its jobs wait until the worker starts again.
+- **Sites on Quire before 0.6.0 don't say whether their own migrations ran,** so for them the server restores the backup whenever an update fails after its new version started, and when an update is undone (after asking). What visitors and editors wrote since the backup is lost with it. From Quire 0.6.0 on, a site says so, and a failed update that ran no migrations goes back without a restore.
+- **A site's migration that can't run in a transaction and fails partway** leaves the migration counts as they were, so rolling the update back doesn't restore the backup: the old version runs on the database the failed migration partly changed.
+- **If the agent itself stops while a site's job worker is paused before a restore has begun** (undoing an update, before its backup is restored; `backups:restore`, while it backs the site up first), the worker can stay stopped when the machine or the agent comes back: its jobs wait until the worker starts again.
 - **0.7.0's still apply:** the Docker gate runs as root, and an undo to 0.6 leaves sites on this release's containers until 0.6's agent starts again.
 
 ## [0.7.1] - 2026-11-28
