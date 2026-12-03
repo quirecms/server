@@ -773,6 +773,9 @@ check 'its log has the steps, and no secret' "inside 'quire-server operations $o
 echo '== Updating the site'
 check 'its versions are recorded in its folder' "inside 'test -f /srv/quire/sites/jane/composer.lock'"
 check 'the front door says "back in a moment" while a site is down' "inside 'docker stop jane-php-1 >/dev/null' && inside \"curl -sk $resolve -D- https://jane.test/\" | grep -q '^HTTP/2 503' && inside \"curl -sk $resolve https://jane.test/\" | grep -q 'Back in a moment'; inside 'docker start jane-php-1 >/dev/null; sleep 15'"
+# An update replaces the release's files, the front door's among them: it still finds its page
+inside 'cd /srv/quire/server && cp -Rp front /root/front.new && rm -rf front && mv /root/front.new front && quire-server up >/dev/null 2>&1'
+check 'and still does once an update replaced its files' "inside 'docker stop jane-php-1 >/dev/null' && inside \"curl -sk $resolve -D- https://jane.test/\" | grep -q '^HTTP/2 503' && inside \"curl -sk $resolve https://jane.test/\" | grep -q 'Back in a moment'; inside 'docker start jane-php-1 >/dev/null; sleep 15'"
 check 'with a domain public DNS knows too, not a loop to the front door itself' "inside 'docker stop jane-php-1 >/dev/null' && [ \"\$(inside \"curl -sk --resolve jane.127.0.0.1.sslip.io:443:127.0.0.1 -o /dev/null -w '%{http_code}' https://jane.127.0.0.1.sslip.io/\")\" = 503 ]; inside 'docker start jane-php-1 >/dev/null; sleep 15'"
 # An older Symfony YAML with a known vulnerability, as if the site had been made a while ago: built and
 # running. (Composer refuses such versions: --no-blocking, only here, to make the site an old one.)
@@ -1122,15 +1125,20 @@ jane_started=$(started_at jane-php-1)
 kim_started=$(started_at kim-php-1)
 # An update holds the server's lock, alone, from before it starts the release until that release runs
 # (ServerUpdater::swap): its agent's start finds every site's operations refused. Here a session of
-# PostgreSQL's holds it, for 150 s, across this release's start.
+# PostgreSQL's holds it, for 150 s, across this release's start. This release's files first, and its
+# PostgreSQL made again with them (its files' label differs from 0.6's): a start that makes PostgreSQL
+# again ends the session, and the lock with it, as it ends an update's.
+move_here
+inside 'cd /srv/quire/server && docker compose --env-file server.env up --detach --no-build --no-deps --wait --wait-timeout 300 database 2>&1' > "$logs"/up-database.log || { sed 's/^/    /' "$logs"/up-database.log; echo "PostgreSQL didn't start with this release's files: the lock can't be taken, and the rest of this run can't check anything."; exit 1; }
 postgres_password=$(inside "sed -n 's/^QUIRE_SERVER_POSTGRES_PASSWORD=//p' /srv/quire/server/server.env" | tr -d "'")
 inside "docker exec -d -e PGPASSWORD=$postgres_password quire-server-database-1 psql -U postgres -d quire_server -Atc \"SELECT pg_advisory_lock(hashtextextended('quire-server:server', 0)), pg_sleep(150)\""
 # Whether that lock is held, alone: an advisory lock's 64-bit key is its classid and objid
 held() { [ "$(inside "docker exec -e PGPASSWORD=$postgres_password quire-server-database-1 psql -U postgres -d quire_server -Atc \"SELECT count(*) FROM pg_locks WHERE locktype = 'advisory' AND granted AND mode = 'ExclusiveLock' AND (classid::bigint << 32 | objid::bigint) = hashtextextended('quire-server:server', 0)\"" 2>/dev/null)" = 1 ]; }
 for _ in $(seq 20); do held && break; sleep 0.5; done
 check 'the server'\''s lock is held, as by an update' held
-move_here
+database_id=$(inside "docker inspect quire-server-database-1 --format '{{.Id}}'")
 inside 'quire-server up 2>&1' > "$logs"/up-rollback.log || sed 's/^/    /' "$logs"/up-rollback.log
+check 'PostgreSQL ran on through its start, the lock with it' "[ \"\$(inside \"docker inspect quire-server-database-1 --format '{{.Id}}'\")\" = '$database_id' ]"
 inside 'rm -f /srv/quire/backups/server/swap.json'
 started || true
 inside 'quire-server logs agent 2>&1 | grep -v "^ *$" | tail -12' | sed 's/^/    /'
