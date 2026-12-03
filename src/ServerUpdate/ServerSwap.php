@@ -77,13 +77,28 @@ final readonly class ServerSwap
             return self::NONE;
         }
 
-        $listed = $this->runner->run(['docker', 'ps', '--filter', 'label=com.docker.compose.project='.self::PROJECT, '--filter', 'label=com.docker.compose.service='.self::SERVICE, '--format', '{{.Image}}'], ['DOCKER_HOST' => $this->dockerHost], timeout: 30);
+        $env = ['DOCKER_HOST' => $this->dockerHost];
+        $listed = $this->runner->run(['docker', 'ps', '--quiet', '--filter', 'label=com.docker.compose.project='.self::PROJECT, '--filter', 'label=com.docker.compose.service='.self::SERVICE], $env, timeout: 30);
 
         if (!$listed->successful()) {
             return self::UNKNOWN;
         }
 
-        foreach (explode("\n", trim($listed->output)) as $image) {
+        $ids = array_values(array_filter(array_map(trim(...), explode("\n", $listed->output)), static fn (string $id): bool => '' !== $id));
+
+        if ([] === $ids) {
+            return self::LEFT;
+        }
+
+        // Each one's image as it was made with: Docker's list says the image's ID instead, for one made
+        // by its digest
+        $inspected = $this->runner->run(['docker', 'inspect', '--format', '{{.Config.Image}}', ...$ids], $env, timeout: 30);
+
+        if (!$inspected->successful()) {
+            return self::UNKNOWN;
+        }
+
+        foreach (explode("\n", trim($inspected->output)) as $image) {
             if ('' !== trim($image) && \in_array($this->repository($image), [self::RELEASES, $this->repository($this->image)], true)) {
                 return self::UPDATING;
             }

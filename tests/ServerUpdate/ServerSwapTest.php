@@ -59,7 +59,7 @@ final class ServerSwapTest extends TestCase
     public function testARecordAndItsUpdaterRunningIsAnUpdate(string $updater, string $agent): void
     {
         $this->record();
-        $runner = $this->listing($updater."\n");
+        $runner = new ScriptedRunner(UpdaterContainers::running($updater));
 
         $swap = new ServerSwap($runner, 'unix:///gate.sock', $this->root, $agent);
 
@@ -68,12 +68,14 @@ final class ServerSwapTest extends TestCase
         self::assertSame(['DOCKER_HOST' => 'unix:///gate.sock'], $runner->runs[0]['env']);
         self::assertContains('label=com.docker.compose.project=quire-server', $runner->runs[0]['command']);
         self::assertContains('label=com.docker.compose.service=updater', $runner->runs[0]['command']);
+        self::assertContains('--quiet', $runner->runs[0]['command'], 'Listed by ID: Docker\'s list says an image\'s ID, not its reference, for a container made by its digest.');
+        self::assertSame(['docker', 'inspect', '--format', '{{.Config.Image}}'], \array_slice($runner->runs[1]['command'], 0, 4));
     }
 
     public function testARecordLeftBehindHoldsNothingAndIsAProblem(): void
     {
         $this->record();
-        $swap = new ServerSwap($this->listing(''), 'unix:///gate.sock', $this->root, self::RELEASE);
+        $swap = new ServerSwap(new ScriptedRunner(UpdaterContainers::running()), 'unix:///gate.sock', $this->root, self::RELEASE);
 
         self::assertFalse($swap->running(), 'The machine stopped mid-update: backups and deploys go on.');
         self::assertSame(['server.update.cut-short'], array_map(static fn (\Quire\Server\Notify\Problem $problem): string => $problem->key, $swap->problems()));
@@ -87,9 +89,20 @@ final class ServerSwapTest extends TestCase
     public function testALookalikeOfAnotherImageIsntTheUpdater(): void
     {
         $this->record();
-        $swap = new ServerSwap($this->listing("ghcr.io/someone/server:0.7.1\nalpine\n"), 'unix:///gate.sock', $this->root, self::RELEASE);
+        $swap = new ServerSwap(new ScriptedRunner(UpdaterContainers::running('ghcr.io/someone/server:0.7.1', 'alpine')), 'unix:///gate.sock', $this->root, self::RELEASE);
 
         self::assertFalse($swap->running());
+    }
+
+    public function testAnUpdaterThatCantBeInspectedHolds(): void
+    {
+        $this->record();
+        $runner = new ScriptedRunner([
+            'docker ps' => static fn (array $command): ProcessResult => ScriptedRunner::ok($command, "c00000000000\n"),
+            'docker inspect' => static fn (array $command): ProcessResult => ScriptedRunner::failed($command, 'Error: No such object: c00000000000'),
+        ]);
+
+        self::assertTrue(new ServerSwap($runner, 'unix:///gate.sock', $this->root, self::RELEASE)->running());
     }
 
     public function testARecordAndADockerThatCantBeAskedHoldsAndIsAProblem(): void
@@ -105,10 +118,5 @@ final class ServerSwapTest extends TestCase
     private function record(): void
     {
         file_put_contents($this->root.'/backups/server/swap.json', "{\"from\":\"0.7.1\",\"to\":\"0.7.2\"}\n");
-    }
-
-    private function listing(string $output): ScriptedRunner
-    {
-        return new ScriptedRunner(['docker ps' => static fn (array $command): ProcessResult => ScriptedRunner::ok($command, $output)]);
     }
 }

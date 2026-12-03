@@ -1216,7 +1216,7 @@ echo "== An update that makes PostgreSQL again: its record holds the sites, and 
 inside "printf '{\"from\":\"%s\",\"to\":\"dev\"}\n' $to > /srv/quire/backups/server/swap.json && chmod 600 /srv/quire/backups/server/swap.json"
 updater_image=$(inside "docker inspect quire-server-agent-1 --format '{{.Config.Image}}'")
 inside "docker run --detach --name quire-server-updater --label com.docker.compose.project=quire-server --label com.docker.compose.service=updater --network none --entrypoint sleep $updater_image 900" >/dev/null
-check "its updater runs, of $to's image" "inside \"docker inspect quire-server-updater --format '{{.Config.Image}}'\" | grep -q '^ghcr.io/quirecms/server@sha256:'"
+check "its updater runs, of $to's image" "inside \"docker inspect quire-server-updater --format '{{.State.Running}} {{.Config.Image}}'\" | grep -q '^true ghcr.io/quirecms/server@sha256:'"
 overrides() { inside 'sha256sum /srv/quire/sites/jane/compose.server.yaml /srv/quire/sites/kim/compose.server.yaml'; }
 overrides_before=$(overrides)
 jane_started=$(started_at jane-php-1)

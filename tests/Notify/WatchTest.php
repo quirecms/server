@@ -10,7 +10,6 @@ use Quire\Server\Notify\Certificates;
 use Quire\Server\Notify\Problem;
 use Quire\Server\Notify\Watch;
 use Quire\Server\Operation\OperationLog;
-use Quire\Server\Process\ProcessResult;
 use Quire\Server\Registry\SiteRegistry;
 use Quire\Server\ServerUpdate\ServerSwap;
 use Quire\Server\Site\Domain;
@@ -19,6 +18,7 @@ use Quire\Server\Site\Site;
 use Quire\Server\Site\SiteName;
 use Quire\Server\Tests\Registry\RegistryTestCase;
 use Quire\Server\Tests\ScriptedRunner;
+use Quire\Server\Tests\ServerUpdate\UpdaterContainers;
 use Symfony\Component\Filesystem\Filesystem;
 
 final class WatchTest extends RegistryTestCase
@@ -189,7 +189,7 @@ final class WatchTest extends RegistryTestCase
     {
         $root = sys_get_temp_dir().'/quire-watch-swap-'.bin2hex(random_bytes(6));
         new Filesystem()->dumpFile($root.'/backups/server/swap.json', "{}\n");
-        $this->swap = new ServerSwap(new ScriptedRunner(['docker ps' => static fn (array $command): ProcessResult => ScriptedRunner::ok($command, '')]), 'unix:///gate.sock', $root, 'quire-server-agent');
+        $this->swap = new ServerSwap(new ScriptedRunner(UpdaterContainers::running()), 'unix:///gate.sock', $root, 'quire-server-agent');
 
         try {
             self::assertStringContainsString('quire-server update --undo', $this->problems()['server.update.cut-short']->advice ?? '');

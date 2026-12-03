@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Quire\Server\Tests\Registry;
 
 use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
-use Quire\Server\Process\ProcessResult;
 use Quire\Server\Registry\LockBusy;
 use Quire\Server\Registry\SiteLock;
 use Quire\Server\Registry\SiteRegistry;
@@ -14,6 +13,7 @@ use Quire\Server\Site\Domain;
 use Quire\Server\Site\Site;
 use Quire\Server\Site\SiteName;
 use Quire\Server\Tests\ScriptedRunner;
+use Quire\Server\Tests\ServerUpdate\UpdaterContainers;
 use Symfony\Component\Filesystem\Filesystem;
 
 final class SiteRegistryTest extends RegistryTestCase
@@ -164,9 +164,7 @@ final class SiteRegistryTest extends RegistryTestCase
         new Filesystem()->mkdir($root.'/backups/server');
         file_put_contents($root.'/backups/server/swap.json', "{}\n");
         $updater = 'ghcr.io/quirecms/server@sha256:2222222222222222222222222222222222222222222222222222222222222222';
-        $runner = new ScriptedRunner(['docker ps' => static function (array $command) use (&$updater): ProcessResult {
-            return ScriptedRunner::ok($command, $updater);
-        }]);
+        $runner = new ScriptedRunner(UpdaterContainers::running($updater));
         $lock = new SiteLock($this->connection, $this->schema, new ServerSwap($runner, 'unix:///gate.sock', $root, 'ghcr.io/quirecms/server@sha256:1111111111111111111111111111111111111111111111111111111111111111'));
         $ran = false;
 
@@ -186,7 +184,7 @@ final class SiteRegistryTest extends RegistryTestCase
             $other->unlockServer();
 
             // The updater gone (the machine stopped mid-update): the record left behind holds nothing
-            $updater = '';
+            $runner->script = UpdaterContainers::running();
             $lock->run(new SiteName('jane'), static function () use (&$ran): void {
                 $ran = true;
             });

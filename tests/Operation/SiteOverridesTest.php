@@ -27,6 +27,7 @@ use Quire\Server\Tests\GateFixture;
 use Quire\Server\Tests\LinkAliases;
 use Quire\Server\Tests\Registry\RegistryTestCase;
 use Quire\Server\Tests\ScriptedRunner;
+use Quire\Server\Tests\ServerUpdate\UpdaterContainers;
 use Symfony\Component\Filesystem\Filesystem;
 
 /**
@@ -307,7 +308,7 @@ final class SiteOverridesTest extends RegistryTestCase
         $before = (string) file_get_contents($this->paths->site(new SiteName('jane')).'/'.SiteFiles::OVERRIDE);
         new Filesystem()->dumpFile($this->root.'/backups/server/swap.json', "{}\n");
         // Its updater runs, of the release updated from
-        $this->runner->script['docker ps'] = static fn (): ProcessResult => ScriptedRunner::ok(['docker', 'ps'], "ghcr.io/quirecms/server@sha256:2222222222222222222222222222222222222222222222222222222222222222\n");
+        $this->runner->script = [...$this->runner->script, ...UpdaterContainers::running('ghcr.io/quirecms/server@sha256:2222222222222222222222222222222222222222222222222222222222222222')];
         $lock = new SiteLock($this->connection, $this->schema, new ServerSwap($this->runner, 'unix:///gate.sock', $this->root, 'quire-server-agent'));
 
         $outcome = $this->subject($lock)->refresh();
