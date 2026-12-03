@@ -783,7 +783,7 @@ final class ServerUpdaterTest extends RegistryTestCase
     private function restore(array $command, string $dump): ProcessResult
     {
         self::assertNull($this->agent, 'The agent is stopped while its database is restored.');
-        self::assertSame(['database', 'sh', '-c', DatabaseRestore::SCRIPT, 'restore-registry', '', '--username=postgres', '--dbname=quire_server'], \array_slice($command, -8), 'The registry is restored whole, by the script RegistryRestoreTest runs on a real PostgreSQL.');
+        self::assertSame(['database', 'sh', '-c', DatabaseRestore::SCRIPT, 'restore-registry', '', DatabaseRestore::AS_DUMPED, '--username=postgres', '--dbname=quire_server'], \array_slice($command, -9), 'The registry is restored whole, by the script RegistryRestoreTest runs on a real PostgreSQL.');
 
         if ($this->restoreFails) {
             return ScriptedRunner::failed($command, 'pg_restore: error: could not connect');

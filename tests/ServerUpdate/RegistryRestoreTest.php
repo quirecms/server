@@ -131,7 +131,7 @@ final class RegistryRestoreTest extends KernelTestCase
 
     private function restore(string $dump): Process
     {
-        $restore = new Process(['sh', '-c', DatabaseRestore::SCRIPT, 'restore-registry', '', '--username=postgres', '--dbname='.$this->database], null, $this->environment(), (string) file_get_contents($dump), 60);
+        $restore = new Process(['sh', '-c', DatabaseRestore::SCRIPT, 'restore-registry', '', DatabaseRestore::AS_DUMPED, '--username=postgres', '--dbname='.$this->database], null, $this->environment(), (string) file_get_contents($dump), 60);
         $restore->run();
 
         return $restore;

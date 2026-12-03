@@ -176,7 +176,7 @@ final readonly class ServerStack
      */
     public function restoreDatabase(ServerFolder $folder, string $file): void
     {
-        $this->in($folder, ['exec', '-T', '-e', 'PGPASSWORD', 'database', 'sh', '-c', DatabaseRestore::SCRIPT, 'restore-registry', '', '--username=postgres', '--dbname=quire_server'], 600, inputFile: $file)->orFail('Restoring the server\'s database');
+        $this->in($folder, ['exec', '-T', '-e', 'PGPASSWORD', 'database', 'sh', '-c', DatabaseRestore::SCRIPT, 'restore-registry', '', DatabaseRestore::AS_DUMPED, '--username=postgres', '--dbname=quire_server'], 600, inputFile: $file)->orFail('Restoring the server\'s database');
     }
 
     /**

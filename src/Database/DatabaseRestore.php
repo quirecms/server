@@ -6,9 +6,14 @@ namespace Quire\Server\Database;
 
 /**
  * Restores a database whole from a dump (PostgreSQL's custom format) on standard input, with
- * PostgreSQL's own tools: "sh -c SCRIPT restore <kept schema> <psql's connection options>…", where
- * PostgreSQL runs. The server's registry is restored so, and the part of a site's database that Quire's
- * own backup doesn't hold.
+ * PostgreSQL's own tools: "sh -c SCRIPT restore <kept schema> <owners> <psql's connection options>…",
+ * where PostgreSQL runs. The server's registry is restored so, and the part of a site's database that
+ * Quire's own backup doesn't hold.
+ *
+ * Owners: AS_DUMPED keeps the dump's owners and grants (the registry: its superuser restores it).
+ * AS_THE_ROLE makes the role that restores own everything, with no grants: a site's dump restored as
+ * another site (a copy, a move) names roles that aren't its own, and a custom-format dump keeps its
+ * owners whatever pg_dump was told.
  *
  * Whole: everything the database holds is dropped first, also what the dump doesn't know, but for the
  * kept schema (none when empty). An undo, or the rollback of a failed update, restores an older version
@@ -27,9 +32,18 @@ namespace Quire\Server\Database;
  */
 final class DatabaseRestore
 {
+    public const string AS_DUMPED = 'as-dumped';
+
+    public const string AS_THE_ROLE = 'as-the-role';
+
     public const string SCRIPT = <<<'SH'
         keep=$1
-        shift
+        case $2 in
+            as-dumped) dump() { pg_restore --file=-; } ;;
+            as-the-role) dump() { pg_restore --file=- --no-owner --no-privileges; } ;;
+            *) printf 'Owners: as-dumped or as-the-role, not "%s".\n' "$2" >&2; exit 2 ;;
+        esac
+        shift 2
         {
             printf '%s\n' 'SET client_min_messages = warning;' \
                 "SELECT set_config('restore.keep', :'keep', false);" \
@@ -37,7 +51,7 @@ final class DatabaseRestore
                 "DO \$\$DECLARE s name; BEGIN FOR s IN SELECT nspname FROM pg_namespace WHERE nspname !~ '^pg_' AND nspname <> 'information_schema' AND nspname <> current_setting('restore.keep') LOOP EXECUTE format('DROP SCHEMA %I CASCADE', s); END LOOP; END\$\$;" \
                 'CREATE SCHEMA public AUTHORIZATION pg_database_owner;' \
                 'GRANT USAGE ON SCHEMA public TO PUBLIC;'
-            pg_restore --file=- || printf '%s\n' "DO \$\$BEGIN RAISE EXCEPTION 'The dump could not be read whole: nothing was restored.'; END\$\$;"
+            dump || printf '%s\n' "DO \$\$BEGIN RAISE EXCEPTION 'The dump could not be read whole: nothing was restored.'; END\$\$;"
         } | psql --no-psqlrc --quiet --single-transaction --set=ON_ERROR_STOP=1 --set=keep="$keep" "$@" >/dev/null
         SH;
 }

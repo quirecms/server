@@ -84,6 +84,15 @@ final class SiteDatabaseRestoreTest extends KernelTestCase
         self::assertSame($public, $this->publicSchema(), 'The public schema is made again as PostgreSQL makes it.');
     }
 
+    public function testAnOwnersChoiceOtherThanTheTwoIsRefused(): void
+    {
+        $restore = new Process(['sh', '-c', DatabaseRestore::SCRIPT, 'restore', 'quire', 'whatever', '--username='.$this->role, '--dbname='.$this->role], null, $this->environment(), '', 60);
+        $restore->run();
+
+        self::assertSame(2, $restore->getExitCode());
+        self::assertStringContainsString('as-dumped or as-the-role', $restore->getErrorOutput());
+    }
+
     /**
      * @return iterable<string, array{string, string}>
      */
@@ -127,15 +136,44 @@ final class SiteDatabaseRestoreTest extends KernelTestCase
         self::assertNotNull($this->site->fetchOne("SELECT to_regclass('public.comment')"), 'The database is as it was.');
     }
 
+    public function testASitesDumpIsRestoredAsAnotherSitesRoleForACopyOrAMove(): void
+    {
+        $this->site->executeStatement('CREATE TABLE public.post (id int PRIMARY KEY, title text)');
+        $this->site->executeStatement("INSERT INTO public.post VALUES (1, 'Before')");
+        $this->site->executeStatement('GRANT SELECT ON public.post TO PUBLIC');
+        $this->dumpDatabase();
+        // The copy: a role and database of its own, made as for any new site, Quire's schema restored
+        $copy = $this->role.'_copy';
+        $this->admin->executeStatement(\sprintf("CREATE ROLE %s LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT PASSWORD '%s'", $copy, $this->password));
+        $this->admin->executeStatement(\sprintf("CREATE DATABASE %s OWNER %1\$s TEMPLATE template0 ENCODING 'UTF8'", $copy));
+        $site = DriverManager::getConnection(['dbname' => $copy, 'user' => $copy, 'password' => $this->password] + $this->params);
+
+        try {
+            $site->executeStatement('CREATE SCHEMA quire');
+
+            $restore = $this->restore($this->dump, $copy);
+
+            self::assertTrue($restore->isSuccessful(), $restore->getErrorOutput());
+            self::assertSame(['Before'], $site->fetchFirstColumn('SELECT title FROM public.post'));
+            self::assertSame($copy, $site->fetchOne("SELECT tableowner FROM pg_tables WHERE tablename = 'post'"), 'The copy\'s role owns what was restored, not the site\'s.');
+            self::assertNull($site->fetchOne("SELECT relacl FROM pg_class WHERE oid = 'public.post'::regclass"), 'No grant of the original comes with it.');
+        } finally {
+            $site->close();
+            $this->admin->executeStatement(\sprintf('DROP DATABASE IF EXISTS %s WITH (FORCE)', $copy));
+            $this->admin->executeStatement(\sprintf('DROP ROLE IF EXISTS %s', $copy));
+        }
+    }
+
     private function dumpDatabase(): void
     {
         // As SiteDatabaseDumps makes it
         new Process(['pg_dump', '--username='.$this->role, '--format=custom', '--exclude-schema=quire', '--no-owner', '--no-privileges', '--file='.$this->dump, $this->role], null, $this->environment())->mustRun();
     }
 
-    private function restore(string $dump): Process
+    private function restore(string $dump, ?string $role = null): Process
     {
-        $restore = new Process(['sh', '-c', DatabaseRestore::SCRIPT, 'restore', 'quire', '--username='.$this->role, '--dbname='.$this->role], null, $this->environment(), (string) file_get_contents($dump), 60);
+        $role ??= $this->role;
+        $restore = new Process(['sh', '-c', DatabaseRestore::SCRIPT, 'restore', 'quire', DatabaseRestore::AS_THE_ROLE, '--username='.$role, '--dbname='.$role], null, $this->environment(), (string) file_get_contents($dump), 60);
         $restore->run();
 
         return $restore;

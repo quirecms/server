@@ -87,14 +87,14 @@ final readonly class SiteDatabaseDumps
     {
         if (Site::OWN_DATABASE === $mode) {
             // The site's PostgreSQL knows its role and database (its environment)
-            $script = 'set -- "$1" --username="$POSTGRES_USER" --dbname="$POSTGRES_DB"'."\n".DatabaseRestore::SCRIPT;
-            $this->compose->exec($project, 'database', ['sh', '-c', $script, 'restore', self::QUIRE], $output, 3600, $file)->orFail('Restoring the site\'s database');
+            $script = 'set -- "$1" "$2" --username="$POSTGRES_USER" --dbname="$POSTGRES_DB"'."\n".DatabaseRestore::SCRIPT;
+            $this->compose->exec($project, 'database', ['sh', '-c', $script, 'restore', self::QUIRE, DatabaseRestore::AS_THE_ROLE], $output, 3600, $file)->orFail('Restoring the site\'s database');
 
             return;
         }
 
         [$container, $role, $password] = $this->shared($project);
-        $this->docker(['exec', '--interactive', '-e', 'PGPASSWORD', $container, 'sh', '-c', DatabaseRestore::SCRIPT, 'restore', self::QUIRE, '--host=127.0.0.1', '--username='.$role, '--dbname='.$role], $password, 3600, $file, $output)->orFail('Restoring the site\'s database');
+        $this->docker(['exec', '--interactive', '-e', 'PGPASSWORD', $container, 'sh', '-c', DatabaseRestore::SCRIPT, 'restore', self::QUIRE, DatabaseRestore::AS_THE_ROLE, '--host=127.0.0.1', '--username='.$role, '--dbname='.$role], $password, 3600, $file, $output)->orFail('Restoring the site\'s database');
     }
 
     /**
