@@ -1235,6 +1235,10 @@ sleep 75
 inside 'quire-server logs agent 2>&1' > "$logs"/agent-record.log || true
 check 'a round later, its sites are as they were: their compose.server.yaml, their containers' "untouched # $logs/agent-record.log"
 check 'and no round wrote them' "! said $logs/agent-record.log 'is written as this release does' # $logs/agent-record.log"
+# Held because its updater was found running, not because Docker couldn't be asked: a round's problems
+# say neither that, nor that the update was cut short
+inside 'quire-server status 2>&1' > "$logs"/status-record.log || true
+check 'its updater is found running, through the gate: no problem of the update'\''s' "said $logs/status-record.log 'problem\\|No problems' && ! said $logs/status-record.log 'key server.update.unknown' && ! said $logs/status-record.log 'key server.update.cut-short' # $logs/status-record.log"
 # Its version check fails: the updater puts $to back and starts it, then removes its record, and ends
 put_back
 inside 'quire-server up 2>&1' > "$logs"/up-record-back.log || sed 's/^/    /' "$logs"/up-record-back.log
@@ -1242,6 +1246,24 @@ inside 'rm -f /srv/quire/backups/server/swap.json && docker rm --force quire-ser
 started || true
 check "it runs $to again, its sites as they were: nothing of the release that failed" "inside 'quire-server version' | grep -q \"^Quire Server $to\" && untouched"
 check 'both sites are served' 'served jane && served kim'
+
+# A record the machine's stop left behind (no updater runs): it holds nothing, and says so
+echo "== An update's record left behind: nothing held, and a problem"
+inside "printf '{\"from\":\"%s\",\"to\":\"dev\"}\n' $to > /srv/quire/backups/server/swap.json && chmod 600 /srv/quire/backups/server/swap.json"
+move_here
+inside 'quire-server up 2>&1' > "$logs"/up-left.log || sed 's/^/    /' "$logs"/up-left.log
+started || true
+for _ in $(seq 45); do [ "$(overrides)" != "$overrides_before" ] && inside 'quire-server status 2>&1' | grep -q 'key server.update.cut-short' && break; sleep 4; done
+inside 'quire-server status 2>&1' > "$logs"/status-left.log || true
+inside 'quire-server logs agent 2>&1' > "$logs"/agent-left.log || true
+check 'the sites aren'\''t held: this release writes their compose.server.yaml' "[ \"\$(overrides)\" != \"$overrides_before\" ] # $logs/agent-left.log"
+check 'the update is said cut short, with how to undo it' "said $logs/status-left.log 'key server.update.cut-short' && ! said $logs/status-left.log 'key server.update.unknown' # $logs/status-left.log"
+# Back to $to, as this job ends there
+inside 'rm -f /srv/quire/backups/server/swap.json'
+put_back
+inside 'quire-server up 2>&1' > "$logs"/up-left-back.log || sed 's/^/    /' "$logs"/up-left-back.log
+started || true
+check "it runs $to again, both sites served" "inside 'quire-server version' | grep -q \"^Quire Server $to\" && served jane && served kim"
 fi
 
 if want adopt; then
