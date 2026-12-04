@@ -4,7 +4,7 @@ All notable changes to Quire Server. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
-## [0.7.2] - 2026-12-03
+## [0.7.2] - 2026-12-04
 
 A site's background jobs are paused while it's updated, rebuilt, deployed or undone, and every restore of a site's backup runs with nothing of the site running: no request or job writes after the backup, into a database half restored, or with the old version's code on the new version's database. Update every server to it before any site goes to Quire 0.6. It updates only a server on 0.6.0 or later.
 
