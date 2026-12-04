@@ -598,7 +598,8 @@ final readonly class SiteUpdater
                 $this->check($project, $site);
                 // Code the feed doesn't list (a Git site's branch) is checked only once it runs:
                 // rolled back like any other check that fails.
-                $this->sites->ensureContractKept($project);
+                $contract = $this->sites->ensureContractKept($project);
+                $this->ensureNoMigrationPending($project, $contract);
                 $migrationsAfter = $this->executedMigrations($project);
             } catch (\Throwable $e) {
                 $operation->line('!! '.$e->getMessage());
@@ -809,6 +810,38 @@ final readonly class SiteUpdater
             return \is_int($quire) && \is_int($site) ? ['quire' => $quire, 'site' => $site] : null;
         } catch (\Throwable) {
             return null;
+        }
+    }
+
+    /**
+     * A version that started with migrations left to run isn't working, even if it answers: its code
+     * expects a database they would change. Quire's and its extensions', and the site's own, as
+     * quire:about reports them. A site keeping contract 2 or later must report Quire's: a report
+     * without them (its database part failed) fails the update too. Only the site's own may be
+     * missing (Quire before 0.6), and are then not checked.
+     */
+    private function ensureNoMigrationPending(SiteProject $project, int $contract): void
+    {
+        $result = $this->compose->exec($project, self::PHP, ['bin/console', 'quire:about', '--format=json'], timeout: 120)
+            ->orFail('Reading the site\'s migrations (quire:about)');
+        $about = json_decode($result->output, true);
+        $migrations = \is_array($about) && \is_array($about['migrations'] ?? null) ? $about['migrations'] : null;
+        $quire = $migrations['pending'] ?? null;
+
+        if (!\is_int($quire)) {
+            if ($contract >= 2) {
+                throw new \RuntimeException('Its migrations can\'t be read: quire:about doesn\'t report how many are pending.');
+            }
+
+            // Before contract 2 the report isn't promised: what it doesn't say isn't checked.
+            $quire = 0;
+        }
+
+        $site = \is_array($migrations['site'] ?? null) ? ($migrations['site']['pending'] ?? null) : null;
+        $site = \is_int($site) ? $site : 0;
+
+        if ($quire > 0 || $site > 0) {
+            throw new \RuntimeException(\sprintf('Migrations didn\'t run as it started: %d of Quire and its extensions, %d of the site\'s own are pending.', $quire, $site));
         }
     }
 
