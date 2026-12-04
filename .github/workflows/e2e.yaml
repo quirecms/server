@@ -58,3 +58,15 @@ jobs:
         run: tests/e2e/run.sh ${{ matrix.part != 'release' && 'quire-server-agent:test' || '' }}
         env:
           E2E_ONLY: ${{ matrix.part }}
+          E2E_EVIDENCE: ${{ runner.temp }}/e2e-evidence
+      # A failed part's logs, its operations' whole logs (a site's build, Composer's output) and the
+      # agent's log, kept a week: the job's log shows only the end of each. Only the run's own throwaway
+      # secrets can be in them.
+      - name: Keep a failed part's logs
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: end-to-end-${{ matrix.part }}-logs
+          path: ${{ runner.temp }}/e2e-evidence
+          retention-days: 7
+          if-no-files-found: ignore

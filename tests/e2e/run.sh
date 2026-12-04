@@ -84,7 +84,25 @@ skeleton() {
 # This run's logs (runs may go side by side: E2E_ONLY)
 logs=$(mktemp -d)
 
+# A failed run's evidence, for E2E_EVIDENCE (CI keeps it): this run's logs, the server's operations with
+# each one's whole log (a site's build and Composer's output are in its operation's), the agent's log
+# and the containers. Only the run's own throwaway secrets can be in them. Best effort: the machine may
+# be half set up, or gone.
+evidence() {
+	mkdir -p "$1" || return 0
+	cp -p "$logs"/* "$1"/ 2>/dev/null || true
+	docker inspect "$dind" >/dev/null 2>&1 || return 0
+	inside 'quire-server operations --limit=500 2>&1' > "$1"/operations.txt || true
+	for id in $(grep -oE '^ +[0-9a-f]{8} ' "$1"/operations.txt | tr -d ' '); do
+		inside "quire-server operations $id 2>&1" > "$1/operation-$id.txt" || true
+	done
+	inside 'docker logs --tail 2000 quire-server-agent-1 2>&1' > "$1"/agent.log || true
+	inside 'docker ps -a --format "{{.Names}} {{.Image}} {{.Status}}" 2>&1' > "$1"/containers.txt || true
+}
+
 cleanup() {
+	status=$?
+	if [ "$status" -ne 0 ] && [ -n "${E2E_EVIDENCE:-}" ]; then evidence "$E2E_EVIDENCE"; fi
 	if [ "${KEEP:-}" = 1 ]; then echo "Kept: docker exec -it $dind sh  (remove it with: docker rm -f -v $dind)"; return; fi
 	docker rm -f -v "$dind" >/dev/null 2>&1 || true
 	rm -rf "$logs"

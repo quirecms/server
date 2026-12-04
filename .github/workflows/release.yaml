@@ -9,7 +9,8 @@ name: Release
 # anything. A release with release candidates ships its highest candidate's image, the one that was
 # tested (.github/release-image.sh), with only its version changed (.github/promote.Dockerfile: no
 # layer is built again, .github/release-promote-check.sh), signed for its own tag. Every image is run
-# before it's signed: it must say it's the release, as an update checks.
+# before it's signed: it must say it's the release, as an update checks. Nothing is published until
+# the tag's own End to end run passed (.github/release-end-to-end.sh).
 on:
   push:
     tags:
@@ -43,9 +44,31 @@ jobs:
       - name: The tag is signed by a key in .github/release-signers
         run: .github/verify-tag.sh "$GITHUB_REF_NAME"
 
+  # The tag's own End to end run must pass (.github/release-end-to-end.sh): CI's checks don't run the
+  # server on a machine, and End to end doesn't run on main for a change to documentation only (a
+  # release's changelog). Waited for, 75 minutes at most, in a job with no credentials but reading.
+  end-to-end:
+    name: End to end passed on the tag
+    needs: signed
+    if: github.repository == 'quirecms/server'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 80
+    permissions:
+      contents: read  # the checkout
+      actions: read   # the End to end run of this tag
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: The tag's End to end run passed
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: .github/release-end-to-end.sh "$GITHUB_REF_NAME" "$GITHUB_SHA"
+
   release:
     name: Release
-    needs: signed
+    needs: [signed, end-to-end]
     if: github.repository == 'quirecms/server'
     runs-on: ubuntu-26.04
     timeout-minutes: 60
