@@ -4,6 +4,18 @@ All notable changes to Quire Server. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+## [0.7.3] - 2026-12-05
+
+An update or a deploy whose new version starts with migrations left to run is rolled back, instead of kept. With Quire 0.6.0 and earlier, a site's production image skipped the new migrations of its enabled extensions; Quire 0.6.1 runs them, and this release makes sure no site is left running without them. It updates a server on 0.6.0 or later.
+
+### Updating
+
+- Take sites to Quire 0.6.1 or later, not 0.6.0: `quire-server site:update <site> --to=0.6.1`. An update to 0.6.0 of a site whose enabled extensions bring a new migration (quire/privacy does) now fails with "Migrations didn't run as it started", and is rolled back.
+
+### Changed
+
+- **A release is published only once its tag's end-to-end run has passed.** Before, it waited only for its commit's CI checks: a release whose pull request changed only text could be published without an end-to-end run.
+
 ### Fixed
 
 - **An update or deploy that leaves migrations pending is rolled back.** A new version that started and answered was kept even when some of its migrations hadn't run (Quire 0.6.0 and earlier skip new migrations of a site's enabled extensions when its production image starts), so the site ran code that expects a database they would change. Once the new version answers, the server reads `quire:about`: any pending migration, Quire's, an extension's or the site's own, fails the update, which is rolled back, with the backup restored when any migration ran. A site keeping server contract 2 or later whose report doesn't say how many of Quire's are pending (its database part failed) fails the update too. A Quire that doesn't report the site's own pending migrations is checked on Quire's only.
