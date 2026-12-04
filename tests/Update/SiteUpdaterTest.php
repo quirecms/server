@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Quire\Server\Tests\Update;
 
+use PHPUnit\Framework\Attributes\DataProvider;
 use Quire\Server\Backup\SiteDatabaseDumps;
 use Quire\Server\Database\DatabaseRestore;
 use Quire\Server\Database\SiteDatabases;
@@ -92,6 +93,15 @@ final class SiteUpdaterTest extends RegistryTestCase
     /** @var array<string, int> The site's own migrations its database has run, by the image that ran them */
     private array $siteMigrations = [self::OLD => 3, self::NEW => 3];
     private int $siteExecuted = 3;
+
+    /** @var array<string, string> What quire:about prints once its contract was read, by the image */
+    private array $aboutAfterContract = [];
+
+    /** @var array<string, int> How many times quire:about ran, by the image */
+    private array $aboutRuns = [];
+
+    /** @var array<string, array{int, int}> Migrations left pending once an image started (Quire's, the site's own), by the image */
+    private array $pending = [];
 
     /** @var list<string> Images whose Quire doesn't report the site's own migrations (before 0.6) */
     private array $withoutSiteMigrations = [];
@@ -220,7 +230,7 @@ final class SiteUpdaterTest extends RegistryTestCase
             'docker compose exec' => fn (array $command, ?string $directory, ?string $inputFile): ProcessResult => \in_array($command[11] ?? '', $this->stopped, true) ? ScriptedRunner::failed($command, \sprintf("service \"%s\" is not running\n", $command[11])) : match ($command[11] ?? '') {
                 'php' => \in_array($this->running, $this->healthy, true) ? ScriptedRunner::ok($command) : ScriptedRunner::failed($command, "/_quire/health: 500\n"),
                 'bin/console' => match ($command[12] ?? '') {
-                    'quire:about' => ScriptedRunner::ok($command, (string) json_encode(['contract' => $this->contracts[$this->running] ?? 1, 'migrations' => ['executed' => $this->executed, 'pending' => 0] + (\in_array($this->running, $this->withoutSiteMigrations, true) ? [] : ['site' => ['executed' => $this->siteExecuted, 'pending' => 0]])])),
+                    'quire:about' => ScriptedRunner::ok($command, $this->afterContract() ?? (string) json_encode(['contract' => $this->contracts[$this->running] ?? 1, 'migrations' => ['executed' => $this->executed, 'pending' => $this->pending[$this->running][0] ?? 0] + (\in_array($this->running, $this->withoutSiteMigrations, true) ? [] : ['site' => ['executed' => $this->siteExecuted, 'pending' => $this->pending[$this->running][1] ?? 0]])])),
                     'quire:restore' => $this->restore($command, $inputFile),
                     'quire:backup' => new ProcessResult($command, $this->backupExit, 0 === $this->backupExit ? '' : " [WARNING] 1 stored file(s) were missing, so the backup has no good copy of them:\n           media:ab/cd.jpg\n", ''),
                     default => ScriptedRunner::ok($command),
@@ -468,6 +478,99 @@ final class SiteUpdaterTest extends RegistryTestCase
         self::assertSame(self::OLD, $this->running);
         self::assertCount(1, $this->restored, 'Its database as before the update: its own new migration ran.');
         self::assertSame(3, $this->siteExecuted);
+    }
+
+    public function testAVersionThatLeftAnExtensionsMigrationPendingIsRolledBackWithItsBackup(): void
+    {
+        // As a build made without the enabled extensions does: core's migration ran, an extension's didn't
+        $this->migrations[self::NEW] = 20;
+        $this->pending[self::NEW] = [1, 0];
+
+        try {
+            $this->updater()->update($this->plan(), false, 'cli', 'darko', static fn (): null => null);
+            self::fail('It didn\'t fail.');
+        } catch (UpdateFailed $e) {
+            self::assertTrue($e->restored, 'Rolled back.');
+            self::assertStringContainsString('1 of Quire and its extensions, 0 of the site\'s own are pending', $e->getMessage());
+        }
+
+        self::assertSame(self::OLD, $this->running);
+        self::assertCount(1, $this->restored, 'Its database as before the update: some of its migrations ran.');
+        self::assertNull($this->updates->undoable($this->name));
+    }
+
+    public function testAVersionThatLeftTheSitesOwnMigrationPendingIsRolledBack(): void
+    {
+        $this->pending[self::NEW] = [0, 2];
+
+        try {
+            $this->updater()->update($this->plan(), false, 'cli', 'darko', static fn (): null => null);
+            self::fail('It didn\'t fail.');
+        } catch (UpdateFailed $e) {
+            self::assertTrue($e->restored, 'Rolled back.');
+            self::assertStringContainsString('0 of Quire and its extensions, 2 of the site\'s own are pending', $e->getMessage());
+        }
+
+        self::assertSame(self::OLD, $this->running);
+        self::assertSame([], $this->restored, 'No migration ran: no backup to restore.');
+    }
+
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function reportsWithoutPendingMigrations(): iterable
+    {
+        yield 'not JSON' => ['PHP Fatal error: out of memory'];
+        // As quire:about reports it when its database part fails
+        yield 'no migrations' => ['{"contract": 2, "migrations": null}'];
+        yield 'migrations without pending' => ['{"contract": 2, "migrations": {"executed": 19}}'];
+        yield 'pending not a number' => ['{"contract": 2, "migrations": {"executed": 19, "pending": "1"}}'];
+    }
+
+    #[DataProvider('reportsWithoutPendingMigrations')]
+    public function testAVersionKeepingContract2WhosePendingMigrationsCantBeReadIsRolledBack(string $report): void
+    {
+        $this->contracts[self::NEW] = 2;
+        // Its contract is read first; then the report fails
+        $this->aboutAfterContract[self::NEW] = $report;
+
+        try {
+            $this->updater()->update($this->plan(), false, 'cli', 'darko', static fn (): null => null);
+            self::fail('It didn\'t fail.');
+        } catch (UpdateFailed $e) {
+            self::assertTrue($e->restored, 'Rolled back.');
+        }
+
+        self::assertSame(self::OLD, $this->running);
+        self::assertCount(1, $this->restored, 'Whether its migrations ran isn\'t known: its backup is restored.');
+    }
+
+    public function testAVersionKeepingContract2WithoutTheSitesOwnMigrationsIsCheckedOnQuiresOnly(): void
+    {
+        $this->contracts[self::NEW] = 2;
+        $this->withoutSiteMigrations = [self::NEW];
+
+        $this->updater()->update($this->plan(), false, 'cli', 'darko', static fn (): null => null);
+
+        self::assertSame(self::NEW, $this->running);
+    }
+
+    public function testAVersionBeforeContract2WhoseReportHasNoMigrationsIsKept(): void
+    {
+        $this->aboutAfterContract[self::NEW] = '{"contract": 1}';
+
+        $this->updater()->update($this->plan(), false, 'cli', 'darko', static fn (): null => null);
+
+        self::assertSame(self::NEW, $this->running);
+    }
+
+    public function testAVersionWhoseQuireDoesntReportTheSitesOwnPendingMigrationsIsCheckedOnQuiresOnly(): void
+    {
+        $this->withoutSiteMigrations = [self::NEW];
+
+        $this->updater()->update($this->plan(), false, 'cli', 'darko', static fn (): null => null);
+
+        self::assertSame(self::NEW, $this->running);
     }
 
     public function testAVersionWhoseQuireDoesntReportTheSitesOwnMigrationsIsRolledBackWithItsBackup(): void
@@ -1222,5 +1325,16 @@ final class SiteUpdaterTest extends RegistryTestCase
                 'worker' => ['image' => 'quire-sites/jane/php-prod', 'build' => $build, 'cap_drop' => ['ALL'], 'security_opt' => ['no-new-privileges=true'], 'mem_limit' => '536870912', 'pids_limit' => 256, 'networks' => ['default' => null, 'quire-link-jane' => null]],
             ] : []),
         ];
+    }
+
+    /**
+     * What the running image's quire:about prints instead of its report, from its second run on: the
+     * first reads its contract.
+     */
+    private function afterContract(): ?string
+    {
+        $runs = $this->aboutRuns[$this->running] = ($this->aboutRuns[$this->running] ?? 0) + 1;
+
+        return $runs > 1 ? $this->aboutAfterContract[$this->running] ?? null : null;
     }
 }

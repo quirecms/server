@@ -4,6 +4,10 @@ All notable changes to Quire Server. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Fixed
+
+- **An update or deploy that leaves migrations pending is rolled back.** A new version that started and answered was kept even when some of its migrations hadn't run (Quire 0.6.0 and earlier skip new migrations of a site's enabled extensions when its production image starts), so the site ran code that expects a database they would change. Once the new version answers, the server reads `quire:about`: any pending migration, Quire's, an extension's or the site's own, fails the update, which is rolled back, with the backup restored when any migration ran. A site keeping server contract 2 or later whose report doesn't say how many of Quire's are pending (its database part failed) fails the update too. A Quire that doesn't report the site's own pending migrations is checked on Quire's only.
+
 ## [0.7.2] - 2026-12-04
 
 A site's background jobs are paused while it's updated, rebuilt, deployed or undone, and every restore of a site's backup runs with nothing of the site running: no request or job writes after the backup, into a database half restored, or with the old version's code on the new version's database. Update every server to it before any site goes to Quire 0.6. It updates only a server on 0.6.0 or later.
