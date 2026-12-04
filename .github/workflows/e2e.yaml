@@ -54,14 +54,26 @@ jobs:
       - name: Build the agent
         if: matrix.part != 'release'
         run: docker build --pull -t quire-server-agent:test .
+      # Its own time limit, under the job's: a hung part fails this step, and the steps after it still
+      # run. exec: the run is the step's process, so the runner's stop signal reaches it.
       - name: Run the server end to end
-        run: tests/e2e/run.sh ${{ matrix.part != 'release' && 'quire-server-agent:test' || '' }}
+        timeout-minutes: 35
+        run: exec tests/e2e/run.sh ${{ matrix.part != 'release' && 'quire-server-agent:test' || '' }}
         env:
           E2E_ONLY: ${{ matrix.part }}
           E2E_EVIDENCE: ${{ runner.temp }}/e2e-evidence
+      # A run stopped while waiting on a hung command never gets to its own clean-up: its machine is
+      # still there
+      - name: Collect from a machine a stopped run left
+        if: failure()
+        run: |
+          for machine in $(docker ps -a --filter name=quire-server-e2e- --format '{{.Names}}'); do
+            sh tests/e2e/evidence.sh "$machine" "$RUNNER_TEMP/e2e-evidence"
+          done
       # A failed part's logs, its operations' whole logs (a site's build, Composer's output) and the
-      # agent's log, kept a week: the job's log shows only the end of each. Only the run's own throwaway
-      # secrets can be in them.
+      # agent's log, kept a week: the job's log shows only the end of each. The repository is public,
+      # so anyone signed in to GitHub can download them: only the run's own throwaway secrets can be in
+      # them.
       - name: Keep a failed part's logs
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
