@@ -81,15 +81,27 @@ skeleton() {
 	inside "$create" || { echo '    (getting the skeleton failed: once more in 30 s)'; sleep 30; inside "rm -rf $1 && $create"; }
 }
 
-# This run's logs (runs may go side by side: E2E_ONLY)
-logs=$(mktemp -d)
+# This run's logs (runs may go side by side: E2E_ONLY). With E2E_EVIDENCE (CI keeps it when a run
+# fails), written there as they're made: a run ended from outside (a hung part's timeout) keeps them too.
+if [ -n "${E2E_EVIDENCE:-}" ]; then
+	logs=$E2E_EVIDENCE/logs
+	mkdir -p "$logs"
+else
+	logs=$(mktemp -d)
+fi
 
+# A failed run's evidence first (tests/e2e/evidence.sh), uninterrupted: a run ended by a signal comes
+# here too, and CI's second signal follows within seconds
 cleanup() {
+	status=$?
+	trap '' INT TERM
+	if [ "$status" -ne 0 ] && [ -n "${E2E_EVIDENCE:-}" ]; then sh "$here/tests/e2e/evidence.sh" "$dind" "$E2E_EVIDENCE"; fi
 	if [ "${KEEP:-}" = 1 ]; then echo "Kept: docker exec -it $dind sh  (remove it with: docker rm -f -v $dind)"; return; fi
 	docker rm -f -v "$dind" >/dev/null 2>&1 || true
-	rm -rf "$logs"
+	if [ -z "${E2E_EVIDENCE:-}" ]; then rm -rf "$logs"; fi
 }
 trap cleanup EXIT
+trap 'exit 1' INT TERM
 
 echo '== A machine of its own (Docker-in-Docker)'
 # Whether a part runs (all of them unless E2E_ONLY names one; the release and the update only when named)
