@@ -6,7 +6,7 @@ All notable changes to Quire Server. The format follows [Keep a Changelog](https
 
 ### Added
 
-- **`quire-server status` says when the server doesn't run its release's files.** A release's file edited by hand on the host (the front door's Caddyfile, say) is named, with how to put the release's back: until its container is made again, the container keeps reading the file it started with. So is a front door, Docker gate or PostgreSQL that runs with other files than the server's, with `quire-server up` to make it again. Only `status` checks this, on the host: it isn't told by email or webhook.
+- **`quire-server status` says when the server doesn't run its release's files.** A release's file edited by hand on the host (the front door's Caddyfile, say) is named, with how to put the release's back. So is a front door, Docker gate or PostgreSQL started with other files than the server's, and a front door or PostgreSQL that still reads an old copy of a file it mounts (a file written anew, as putting the release's files back writes it, leaves a running container on the copy it started with), with `quire-server up --force-recreate <service>` to make it again. The gate mounts none of the server's files, so only its configuration is compared. Only `status` checks this, on the host: it isn't told by email or webhook.
 
 ### Changed
 

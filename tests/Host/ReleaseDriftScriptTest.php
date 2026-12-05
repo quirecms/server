@@ -54,17 +54,30 @@ final class ReleaseDriftScriptTest extends TestCase
                   org.quirecms.server.files: "sha256:not-a-service"
             YAML);
         $this->record();
-        // Each container's label, from a file of its own; none: not there
+        // Each container's label and bind mounts, from files of its own (none: not there), and what
+        // it reads, from its own root: "docker exec <name> sha256sum <path>" as the container prints it
         $filesystem->dumpFile($this->root.'/bin/docker', <<<'SH'
             #!/bin/sh
+            if [ "$1" = exec ]; then
+            	[ -f "$ROOTS/$2$4" ] || { echo "sha256sum: $4: No such file or directory" >&2; exit 1; }
+            	hash=$(sha256sum < "$ROOTS/$2$4"); echo "${hash%% *}  $4"; exit 0
+            fi
             name=$(eval echo "\${$#}")
             [ -f "$LABELS/$name" ] || { echo; echo "error: no such object: $name" >&2; exit 1; }
-            cat "$LABELS/$name"
+            case $3 in
+            *Mounts*) cat "$MOUNTS/$name" 2>/dev/null || true ;;
+            *) cat "$LABELS/$name" ;;
+            esac
             SH);
         chmod($this->root.'/bin/docker', 0o755);
         $this->label('front', self::FRONT);
         $this->label('gate', self::GATE);
         $this->label('database', self::DATABASE);
+        // The front door mounts its Caddyfile, and a host file outside the server's folder
+        $filesystem->dumpFile($this->root.'/mounts/quire-server-front-1', $this->root."/server/front/Caddyfile\t/etc/caddy/Caddyfile\n/etc/hostname\t/etc/hostname\n");
+        // Mounted as Docker mounts it: the same inode (a hard link here)
+        $filesystem->mkdir($this->root.'/roots/quire-server-front-1/etc/caddy');
+        link($this->root.'/server/front/Caddyfile', $this->root.'/roots/quire-server-front-1/etc/caddy/Caddyfile');
     }
 
     #[\Override]
@@ -112,6 +125,49 @@ final class ReleaseDriftScriptTest extends TestCase
         unlink($this->root.'/labels/quire-server-database-1');
 
         self::assertSame('', $this->drift());
+    }
+
+    public function testAContainerReadingAnOldCopyOfAFileIsStale(): void
+    {
+        // The release's file written anew, as an update writes it: the record matches, its label is the
+        // same, and the front door still reads the copy it started with
+        unlink($this->root.'/server/front/Caddyfile');
+        file_put_contents($this->root.'/server/front/Caddyfile', "admin off\n# the release's own\n");
+        $this->record();
+
+        self::assertSame("stale front\n", $this->drift());
+    }
+
+    public function testAFileEditedInPlaceIsOnlyAChangedFile(): void
+    {
+        // The container reads the same inode: what it reads is the host's
+        file_put_contents($this->root.'/server/front/Caddyfile', "# a line\n", \FILE_APPEND);
+
+        self::assertSame("changed front/Caddyfile\n", $this->drift());
+    }
+
+    public function testAMountOutsideTheServersFolderIsntCompared(): void
+    {
+        // /etc/hostname: the front door's copy isn't in its root here, and isn't asked for
+        self::assertSame('', $this->drift());
+        self::assertFileExists('/etc/hostname');
+    }
+
+    public function testAContainerThatCantBeAskedIsntStale(): void
+    {
+        new Filesystem()->remove($this->root.'/roots');
+
+        self::assertSame('', $this->drift(), 'Not known: no line, rather than a guess.');
+    }
+
+    public function testAContainerWithAnotherLabelIsSaidOnce(): void
+    {
+        $this->label('front', 'sha256:old');
+        unlink($this->root.'/server/front/Caddyfile');
+        file_put_contents($this->root.'/server/front/Caddyfile', "other\n");
+        $this->record();
+
+        self::assertSame("stale front\n", $this->drift());
     }
 
     public function testBothAreSaid(): void
@@ -192,6 +248,8 @@ final class ReleaseDriftScriptTest extends TestCase
             'SCRIPT' => \dirname(__DIR__, 2).'/bin/release-drift.sh',
             'ROOT' => $this->root,
             'LABELS' => $this->root.'/labels',
+            'MOUNTS' => $this->root.'/mounts',
+            'ROOTS' => $this->root.'/roots',
             'PATH' => $this->root.'/bin:/usr/bin:/bin',
         ]);
         $process->mustRun();

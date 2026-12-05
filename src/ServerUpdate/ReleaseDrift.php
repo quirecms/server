@@ -57,14 +57,14 @@ final readonly class ReleaseDrift
                 'summary' => \sprintf('The server\'s files differ from its release\'s: %s%s', implode(', ', $shown), $more > 0 ? \sprintf(' and %d more', $more) : ''),
                 'advice' => 'Edited by hand? '.(1 === preg_match('/^\d+\.\d+\.\d+(-rc\.\d+)?\z/', $version)
                     ? \sprintf('"quire-server update --to=%s" puts the release\'s files back', $version)
-                    : 'Installing from the checkout again ("sh install.sh --source=<checkout>") puts its files back').'; a container keeps the files it started with until it\'s made again.',
+                    : 'Installing from the checkout again ("sh install.sh --source=<checkout>") puts its files back').'; then status names a container still reading the old one, to be made again.',
             ];
         }
 
         foreach ($this->stale as $service) {
             $problems[] = [
                 'summary' => \sprintf('%s runs with other files than the server\'s', self::SERVICES[$service]),
-                'advice' => '"quire-server up" makes it again with them.',
+                'advice' => \sprintf('"quire-server up --force-recreate %s" makes it again with them.', $service),
             ];
         }
 

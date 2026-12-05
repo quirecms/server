@@ -401,8 +401,14 @@ check 'its settings, secrets and keys are kept' "inside 'grep -q ^QUIRE_SERVER_P
 check 'it was backed up first (root only)' "inside 'ls /srv/quire/backups/server/*/files.tar /srv/quire/backups/server/*/database.dump' && [ \"\$(inside 'stat -c %a /srv/quire/backups/server/*/database.dump')\" = 600 ]"
 check 'the update is recorded' "inside 'quire-server operations' | grep -q 'server.update.*succeeded'"
 check 'the front door reads the release'\''s files' front_files_match
+# The release's own updater as the remedy for a file edited in place: it writes the release's files
+# anew, and leaves the front door (its label the same) on the edited one, until it's made again
+inside 'echo "# edited by hand" >> /srv/quire/server/front/Caddyfile'
 inside "quire-server update --to=$to --yes 2>&1" > "$logs"/update-again.log || true
-check "the same release again: it runs Quire Server $to, the front door reading its files" "grep -q 'Quire Server $to runs' $logs/update-again.log && inside 'quire-server version' | grep -q \"^Quire Server $to\\\$\" && front_files_match # $logs/update-again.log"
+check "the same release again: it runs Quire Server $to, its files the release's" "grep -q 'Quire Server $to runs' $logs/update-again.log && inside 'quire-server version' | grep -q \"^Quire Server $to\\\$\" && ! inside 'grep -q \"edited by hand\" /srv/quire/server/front/Caddyfile' # $logs/update-again.log"
+check 'the front door, not made again, still reads the edited file' '! front_files_match'
+inside 'quire-server up --force-recreate front' > "$logs"/up-front-update.log 2>&1 || true
+check 'made again, it reads the release'\''s files' "front_files_match # $logs/up-front-update.log"
 check 'the key that signs its backups is kept, and in none of its backups' "inside 'grep -qx the-signing-key /srv/quire/server/signing/backups.key' && ! inside 'tar -tf /srv/quire/backups/server/*/files.tar' | grep -q signing/"
 check 'nothing of the update is left in the server'\''s folder' "[ -z \"\$(inside 'ls -A /srv/quire/server' | grep '^\.update-')\" ]"
 check 'its secrets never reached a command line' "! grep -q \"\$(inside 'sed -n s/^QUIRE_SERVER_POSTGRES_PASSWORD=//p /srv/quire/server/server.env' | tr -d \"'\")\" $logs/update.log"
@@ -1033,12 +1039,19 @@ check 'they are listed, the main one first' "inside 'quire-server site:domains j
 inside 'quire-server site:domains jane --domain=jane.test --domain=www.jane.test --domain=jane.127.0.0.1.sslip.io --yes >/dev/null 2>&1'
 check 'the front door still reads the host'\''s files' front_files_match
 
-echo '== A release file edited by hand: status says so, until it is put back'
+echo '== A release file edited by hand: status says so, until it is put back and the front door made again'
+# Edited in place (the front door reads that inode: a restart would load it), then the release's
+# file written anew, as putting the release's files back writes it (a new inode: the front door,
+# its label unchanged, stays on the edited one), then the container made again as status advises
 inside 'cp -p /srv/quire/server/front/Caddyfile /root/Caddyfile.release && echo "# edited by hand" >> /srv/quire/server/front/Caddyfile'
 inside 'quire-server status 2>&1' > "$logs"/status-edited.log || true
 check 'status names the file and how to put it back' "grep -q 'files differ from its release.s: front/Caddyfile' $logs/status-edited.log && grep -q 'puts its files back\\|puts the release.s files back' $logs/status-edited.log # $logs/status-edited.log"
-inside 'cp -p /root/Caddyfile.release /srv/quire/server/front/Caddyfile'
-check 'put back, status finds the release'\''s files again' no_drift
+inside 'rm /srv/quire/server/front/Caddyfile && cp -p /root/Caddyfile.release /srv/quire/server/front/Caddyfile'
+check 'put back, the front door still reads the edited file' '! front_files_match'
+inside 'quire-server status 2>&1' > "$logs"/status-stale.log || true
+check 'status says so, and how to make it again' "grep -q 'The front door runs with other files than the server.s' $logs/status-stale.log && grep -q 'quire-server up --force-recreate front' $logs/status-stale.log && ! grep -q 'differ from its release' $logs/status-stale.log # $logs/status-stale.log"
+inside 'quire-server up --force-recreate front' > "$logs"/up-front.log 2>&1 || true
+check 'made again, it reads the release'\''s files, and status finds nothing' "front_files_match && no_drift # $logs/up-front.log"
 
 echo '== The owner'\''s commands: the server'\''s settings, a site'\''s mail and its own commands, without root'\''s editor'
 postgres_secret=$(inside "sed -n 's/^QUIRE_SERVER_POSTGRES_PASSWORD=//p' /srv/quire/server/server.env" | tr -d "'")
