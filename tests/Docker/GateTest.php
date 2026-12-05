@@ -245,6 +245,28 @@ final class GateTest extends TestCase
         self::assertSame('unix:///run/yorvogate/trusted/trusted.sock', \is_array($listeners[0] ?? null) ? $listeners[0]['address'] ?? null : null, 'No TCP: no network reaches the gate.');
     }
 
+    public function testNoSiteIsAskedOfAPersonOrEnds(): void
+    {
+        foreach ([$this->project('jane'), $this->project('demo', Site::OWN_DATABASE)] as $project) {
+            $scope = $this->gate()->scope($project);
+
+            self::assertArrayNotHasKey('expires', $scope, 'A site\'s scope doesn\'t end at a time.');
+            self::assertArrayNotHasKey('on_expiry', $scope);
+        }
+
+        $config = Yaml::parseFile(self::SERVER.'/gate/yorvogate.yaml');
+        self::assertIsArray($config);
+        $listeners = \is_array($config['listeners'] ?? null) ? $config['listeners'] : [];
+        self::assertNotEmpty($listeners);
+
+        foreach ([$config, ...$listeners] as $part) {
+            self::assertIsArray($part);
+            self::assertArrayNotHasKey('approvable', $part, 'No request beyond the policy is asked of a person.');
+            self::assertArrayNotHasKey('approvals', $part, 'No approvals, and so no webhook.');
+            self::assertArrayNotHasKey('expiry_removal', $part, 'The gate removes no site\'s objects.');
+        }
+    }
+
     public function testTheServerRunsTheGateTheTestsCheck(): void
     {
         $compose = Yaml::parseFile(self::SERVER.'/compose.yaml');
