@@ -25,15 +25,22 @@ final class ReleaseDriftTest extends TestCase
 
         self::assertCount(1, $problems);
         self::assertSame('The server\'s files differ from its release\'s: front/Caddyfile, gate/yorvogate.yaml', $problems[0]['summary']);
-        self::assertStringContainsString('"quire-server update --to=0.8.0" puts the release\'s files back', $problems[0]['advice']);
+        self::assertSame('Edited by hand? Put them back as the release has them: https://github.com/quirecms/server/tree/v0.8.0. Then status names a container still reading the old copy, to be made again.', $problems[0]['advice'], 'No command puts them back: an update to the version it runs does nothing.');
     }
 
-    public function testABuildFromACheckoutIsPutBackByInstallingItAgain(): void
+    public function testOneFileIsLinkedAtTheRelease(): void
+    {
+        $problems = ReleaseDrift::fromHost('changed front/Caddyfile')->problems('0.8.1-rc.2');
+
+        self::assertStringContainsString('Put it back as the release has it: https://github.com/quirecms/server/blob/v0.8.1-rc.2/front/Caddyfile.', $problems[0]['advice']);
+    }
+
+    public function testABuildFromACheckoutIsPutBackFromIt(): void
     {
         $problems = ReleaseDrift::fromHost('changed front/Caddyfile')->problems('dev');
 
-        self::assertStringContainsString('install.sh --source=', $problems[0]['advice']);
-        self::assertStringNotContainsString('--to=dev', $problems[0]['advice']);
+        self::assertStringContainsString('Put it back as the checkout it was installed from has it.', $problems[0]['advice']);
+        self::assertStringNotContainsString('github.com', $problems[0]['advice']);
     }
 
     public function testAContainerWithAnotherLabelIsMadeAgainWithUp(): void

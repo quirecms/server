@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Quire\Server\ServerUpdate;
 
+use Quire\Server\Release\Releases;
+
 /**
  * Whether the server runs its release's files, as the host found it for "quire-server status"
  * (bin/release-drift.sh: the agent doesn't see the server's folder). A release's file edited by
@@ -55,9 +57,11 @@ final readonly class ReleaseDrift
             $more = \count($this->changed) - \count($shown);
             $problems[] = [
                 'summary' => \sprintf('The server\'s files differ from its release\'s: %s%s', implode(', ', $shown), $more > 0 ? \sprintf(' and %d more', $more) : ''),
-                'advice' => 'Edited by hand? '.(1 === preg_match('/^\d+\.\d+\.\d+(-rc\.\d+)?\z/', $version)
-                    ? \sprintf('"quire-server update --to=%s" puts the release\'s files back', $version)
-                    : 'Installing from the checkout again ("sh install.sh --source=<checkout>") puts its files back').'; then status names a container still reading the old one, to be made again.',
+                // No command puts a release's file back (an update to the version it runs does
+                // nothing; install.sh refuses changed files): where the release's own copy is
+                'advice' => 'Edited by hand? Put '.(1 === \count($this->changed) ? 'it' : 'them').' back as '.(1 === preg_match('/^\d+\.\d+\.\d+(-rc\.\d+)?\z/', $version)
+                    ? \sprintf('the release has %s: %s', 1 === \count($this->changed) ? 'it' : 'them', \sprintf(1 === \count($this->changed) ? 'https://github.com/%s/blob/v%s/%s' : 'https://github.com/%s/tree/v%s', Releases::REPOSITORY, $version, $this->changed[0]))
+                    : 'the checkout it was installed from has '.(1 === \count($this->changed) ? 'it' : 'them')).'. Then status names a container still reading the old copy, to be made again.',
             ];
         }
 

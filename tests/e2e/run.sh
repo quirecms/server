@@ -56,9 +56,9 @@ explain() {
 	done
 }
 inside() { docker exec "$dind" sh -c "$1"; }
-# The front door reads the host's files: each file it mounts, in the container and on the host, byte for
-# byte (an update replaces them; a container made again with them, or the same bytes, is what counts)
-front_files_match() { inside 'for d in /etc/caddy/Caddyfile /etc/caddy/pages/unavailable.html; do s=$(docker inspect -f "{{range .Mounts}}{{if eq .Destination \"$d\"}}{{.Source}}{{end}}{{end}}" quire-server-front-1) && [ -n "$s" ] && [ "$(sha256sum < "$s" | cut -d " " -f 1)" = "$(docker exec quire-server-front-1 sha256sum "$d" | cut -d " " -f 1)" ] || exit 1; done'; }
+# The front door reads the host's files: each file of the server's folder it mounts (a folder mount, as
+# 0.4.0's pages, isn't compared), in the container and on the host, byte for byte; at least one
+front_files_match() { inside 'n=0; for m in $(docker inspect -f "{{range .Mounts}}{{if eq .Type \"bind\"}}{{.Source}}|{{.Destination}} {{end}}{{end}}" quire-server-front-1); do s=${m%%|*}; d=${m#*|}; case $s in /srv/quire/server/*) ;; *) continue ;; esac; [ -f "$s" ] || continue; [ "$(sha256sum < "$s" | cut -d " " -f 1)" = "$(docker exec quire-server-front-1 sha256sum "$d" | cut -d " " -f 1)" ] || exit 1; n=$((n + 1)); done; [ "$n" -gt 0 ]'; }
 # The gate's settings, as the gate reads them: its image has no tool to ask it with, so read through
 # its own view of its files (/proc/<its process>/root), as root on the machine
 gate_files_match() { inside 'p=$(docker inspect -f "{{.State.Pid}}" quire-server-gate-1) && [ "$p" -gt 0 ] && [ "$(sha256sum < /srv/quire/server/gate/yorvogate.yaml | cut -d " " -f 1)" = "$(sha256sum < /proc/$p/root/etc/yorvogate/yorvogate.yaml | cut -d " " -f 1)" ]'; }
@@ -283,7 +283,8 @@ check 'status reads the front door'\''s certificates' "inside 'quire-server stat
 # The owner updates demo by hand, and it works
 inside "docker exec -e PGPASSWORD=$postgres_password quire-server-database-1 psql -U postgres -d quire_server -qc \"INSERT INTO server.operation (id, action, site, channel, requested_by, status, finished_at) VALUES (gen_random_uuid(), 'site.update', 'demo', 'cli', 'root', 'succeeded', now())\""
 check 'it is told once more when it is over, and only then' "mailed 'Quire Server e2e: Fixed: The automatic update of demo failed' && [ \"\$(mails | grep -cF 'The automatic update of demo failed')\" = 2 ]"
-check 'and then nothing needs you' "inside 'quire-server status' | grep -q '^No problems' && ! inside 'quire-server site:list 2>&1 >/dev/null' | grep -q 'needs you'"
+inside 'quire-server status 2>&1' > "$logs"/status-over.log || true
+check 'and then nothing needs you' "grep -q '^No problems' $logs/status-over.log && ! inside 'quire-server site:list 2>&1 >/dev/null' | grep -q 'needs you' # $logs/status-over.log"
 check 'the webhook is told it was fixed, once' "hooked '{\"event\": \"fixed\", \"key\": \"operation:site.update:demo\"}' && [ \"\$(hooks | grep -cF '\"event\": \"fixed\", \"key\": \"operation:site.update:demo\"')\" = 1 ]"
 check 'every request was signed, and the webhook'\''s path is in no log' "! hooks | grep -qF '\"valid\": false' && ! inside 'quire-server logs agent 2>&1' | grep -q path-secret-e2e && ! inside 'quire-server status 2>&1' | grep -q path-secret-e2e && ! inside 'quire-server operations 2>&1' | grep -q path-secret-e2e"
 inside 'docker rm -f mailpit webhook >/dev/null && cp -p /root/server.env.before-notify /srv/quire/server/server.env && quire-server up >/dev/null 2>&1'
@@ -404,14 +405,6 @@ check 'its settings, secrets and keys are kept' "inside 'grep -q ^QUIRE_SERVER_P
 check 'it was backed up first (root only)' "inside 'ls /srv/quire/backups/server/*/files.tar /srv/quire/backups/server/*/database.dump' && [ \"\$(inside 'stat -c %a /srv/quire/backups/server/*/database.dump')\" = 600 ]"
 check 'the update is recorded' "inside 'quire-server operations' | grep -q 'server.update.*succeeded'"
 check 'the front door reads the release'\''s files' front_files_match
-# The release's own updater as the remedy for a file edited in place: it writes the release's files
-# anew, and leaves the front door (its label the same) on the edited one, until it's made again
-inside 'echo "# edited by hand" >> /srv/quire/server/front/Caddyfile'
-inside "quire-server update --to=$to --yes 2>&1" > "$logs"/update-again.log || true
-check "the same release again: it runs Quire Server $to, its files the release's" "grep -q 'Quire Server $to runs' $logs/update-again.log && inside 'quire-server version' | grep -q \"^Quire Server $to\\\$\" && ! inside 'grep -q \"edited by hand\" /srv/quire/server/front/Caddyfile' # $logs/update-again.log"
-check 'the front door, not made again, still reads the edited file' '! front_files_match'
-inside 'quire-server up --force-recreate front' > "$logs"/up-front-update.log 2>&1 || true
-check 'made again, it reads the release'\''s files' "front_files_match # $logs/up-front-update.log"
 check 'the key that signs its backups is kept, and in none of its backups' "inside 'grep -qx the-signing-key /srv/quire/server/signing/backups.key' && ! inside 'tar -tf /srv/quire/backups/server/*/files.tar' | grep -q signing/"
 check 'nothing of the update is left in the server'\''s folder' "[ -z \"\$(inside 'ls -A /srv/quire/server' | grep '^\.update-')\" ]"
 check 'its secrets never reached a command line' "! grep -q \"\$(inside 'sed -n s/^QUIRE_SERVER_POSTGRES_PASSWORD=//p /srv/quire/server/server.env' | tr -d \"'\")\" $logs/update.log"
@@ -1048,7 +1041,7 @@ echo '== A release file edited by hand: status says so, until it is put back and
 # its label unchanged, stays on the edited one), then the container made again as status advises
 inside 'cp -p /srv/quire/server/front/Caddyfile /root/Caddyfile.release && echo "# edited by hand" >> /srv/quire/server/front/Caddyfile'
 inside 'quire-server status 2>&1' > "$logs"/status-edited.log || true
-check 'status names the file and how to put it back' "grep -q 'files differ from its release.s: front/Caddyfile' $logs/status-edited.log && grep -q 'puts its files back\\|puts the release.s files back' $logs/status-edited.log # $logs/status-edited.log"
+check 'status names the file and how to put it back' "grep -q 'files differ from its release.s: front/Caddyfile' $logs/status-edited.log && grep -q 'Put it back as the checkout it was installed from has it' $logs/status-edited.log # $logs/status-edited.log"
 inside 'rm /srv/quire/server/front/Caddyfile && cp -p /root/Caddyfile.release /srv/quire/server/front/Caddyfile'
 check 'put back, the front door still reads the edited file' '! front_files_match'
 inside 'quire-server status 2>&1' > "$logs"/status-stale.log || true
