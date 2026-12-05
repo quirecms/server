@@ -221,6 +221,7 @@ check 'the machine'"'"'s updates were looked at, and nothing written on a machin
 check 'status says how the machine gets its updates' "inside 'quire-server status' | grep -q '^Machine.s updates: Docker isn.t from Docker.s repository'"
 fi
 check 'its secrets are root'\''s only' "[ \"\$(inside 'stat -c %a /srv/quire/server/server.env')\" = 600 ] && [ \"\$(inside 'stat -c %a /srv/quire/sites')\" = 700 ]"
+check 'the record of its files names only its files, each as installed' "inside 'cd /srv/quire/server && sha256sum -c .installed-files >/dev/null 2>&1' && ! inside 'grep -q installed-files /srv/quire/server/.installed-files'"
 
 resolve='--resolve demo.test:443:127.0.0.1 --resolve jane.test:443:127.0.0.1 --resolve www.jane.test:443:127.0.0.1 --resolve evil.test:443:127.0.0.1'
 if want adopt; then

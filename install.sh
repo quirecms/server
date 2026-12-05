@@ -281,7 +281,8 @@ install_files() {
 	chown -R root:root "$staging"
 	chmod -R go-w "$staging"
 	# Each of the release's files and its checksum, as the updater writes them: checked when this runs again
-	(cd "$staging" && find . -type f ! -name 'server.env*' ! -name .installed ! -name .installed-files ! -path './domains/*' ! -path './keys/*' -print0 | xargs -0 sha256sum | LC_ALL=C sort) >"$staging/.installed-files.new"
+	# (the record itself left out, and the copy it's being written to: the shell makes that one first)
+	(cd "$staging" && find . -type f ! -name 'server.env*' ! -name .installed ! -name '.installed-files*' ! -path './domains/*' ! -path './keys/*' -print0 | xargs -0 sha256sum | LC_ALL=C sort) >"$staging/.installed-files.new"
 	mv "$staging/.installed-files.new" "$staging/.installed-files"
 	chmod 600 "$staging/.installed-files"
 
