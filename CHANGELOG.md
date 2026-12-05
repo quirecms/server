@@ -4,6 +4,15 @@ All notable changes to Quire Server. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Updating
+
+- The Docker gate moves to YorvoGate 0.5.0, whose state file is a new format. At its first start it says once, as a warning, that it keeps nothing of the old one ("version 1 isn't one this build reads (2)"), and reads every site's scope again from its file: no site loses anything.
+- `quire-server update --undo` back to 0.7, or an update that fails and rolls back, gives the server YorvoGate 0.4.0 again, which can't read the new format either. It says so once, as an error ("version 2 isn't one this build reads (1)"), its own `check` warns about it until the gate starts again, and it reads every site's scope from its file: nothing is lost then either.
+
+### Changed
+
+- **The Docker gate is YorvoGate 0.5.0** (pinned by digest, its signature checked for its release). A site's request for a Docker API version that Docker on the machine doesn't serve is now refused with a reason of its own (`daemon.version-not-served`), before it's checked, instead of with Docker's error after. None of 0.5's new features is turned on: no request is asked of a person, and no site's scope ends at a time or has its objects removed by the gate; a test keeps it so.
+
 ## [0.7.3] - 2026-12-05
 
 An update or a deploy whose new version starts with migrations left to run is rolled back, instead of kept. With Quire 0.6.0 and earlier, a site's production image skipped the new migrations of its enabled extensions; Quire 0.6.1 runs them, and this release makes sure no site is left running without them. It updates a server on 0.6.0 or later.
