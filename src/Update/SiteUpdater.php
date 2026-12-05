@@ -842,8 +842,12 @@ final readonly class SiteUpdater
 
         if ($quire > 0 || $site > 0) {
             // Quire 0.6.0 and earlier skip their enabled extensions' new migrations as a production
-            // image starts; 0.6.1 runs them
-            throw new \RuntimeException(\sprintf('Migrations didn\'t run as it started: %d of Quire and its extensions, %d of the site\'s own are pending.%s', $quire, $site, $quire > 0 ? ' Take the site to Quire 0.6.1 or later, which runs them as it starts.' : ''));
+            // image starts; 0.6.1 runs them. Said when the new version runs an earlier one, or doesn't
+            // say which it runs.
+            $quireReport = \is_array($about) && \is_array($about['quire'] ?? null) ? $about['quire'] : [];
+            $running = \is_string($quireReport['version'] ?? null) ? $quireReport['version'] : '';
+            $earlier = 1 !== preg_match('/^v?(\d+\.\d+\.\d+)/', $running, $version) || version_compare($version[1], '0.6.1', '<');
+            throw new \RuntimeException(\sprintf('Migrations didn\'t run as it started: %d of Quire and its extensions, %d of the site\'s own are pending.%s', $quire, $site, $quire > 0 && $earlier ? ' Take the site to Quire 0.6.1 or later, which runs them as it starts.' : ''));
         }
     }
 

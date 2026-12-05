@@ -103,6 +103,9 @@ final class SiteUpdaterTest extends RegistryTestCase
     /** @var array<string, array{int, int}> Migrations left pending once an image started (Quire's, the site's own), by the image */
     private array $pending = [];
 
+    /** @var array<string, string> The Quire each image runs, as quire:about reports it (none: not reported) */
+    private array $quireVersions = [];
+
     /** @var list<string> Images whose Quire doesn't report the site's own migrations (before 0.6) */
     private array $withoutSiteMigrations = [];
     private bool $buildFails = false;
@@ -230,7 +233,7 @@ final class SiteUpdaterTest extends RegistryTestCase
             'docker compose exec' => fn (array $command, ?string $directory, ?string $inputFile): ProcessResult => \in_array($command[11] ?? '', $this->stopped, true) ? ScriptedRunner::failed($command, \sprintf("service \"%s\" is not running\n", $command[11])) : match ($command[11] ?? '') {
                 'php' => \in_array($this->running, $this->healthy, true) ? ScriptedRunner::ok($command) : ScriptedRunner::failed($command, "/_quire/health: 500\n"),
                 'bin/console' => match ($command[12] ?? '') {
-                    'quire:about' => ScriptedRunner::ok($command, $this->afterContract() ?? (string) json_encode(['contract' => $this->contracts[$this->running] ?? 1, 'migrations' => ['executed' => $this->executed, 'pending' => $this->pending[$this->running][0] ?? 0] + (\in_array($this->running, $this->withoutSiteMigrations, true) ? [] : ['site' => ['executed' => $this->siteExecuted, 'pending' => $this->pending[$this->running][1] ?? 0]])])),
+                    'quire:about' => ScriptedRunner::ok($command, $this->afterContract() ?? (string) json_encode($this->quireReport() + ['contract' => $this->contracts[$this->running] ?? 1, 'migrations' => ['executed' => $this->executed, 'pending' => $this->pending[$this->running][0] ?? 0] + (\in_array($this->running, $this->withoutSiteMigrations, true) ? [] : ['site' => ['executed' => $this->siteExecuted, 'pending' => $this->pending[$this->running][1] ?? 0]])])),
                     'quire:restore' => $this->restore($command, $inputFile),
                     'quire:backup' => new ProcessResult($command, $this->backupExit, 0 === $this->backupExit ? '' : " [WARNING] 1 stored file(s) were missing, so the backup has no good copy of them:\n           media:ab/cd.jpg\n", ''),
                     default => ScriptedRunner::ok($command),
@@ -498,6 +501,23 @@ final class SiteUpdaterTest extends RegistryTestCase
         self::assertSame(self::OLD, $this->running);
         self::assertCount(1, $this->restored, 'Its database as before the update: some of its migrations ran.');
         self::assertNull($this->updates->undoable($this->name));
+    }
+
+    public function testAnUpdateToAQuireThatRunsThemIsntToldToGoThere(): void
+    {
+        // Quire 0.6.1 and later run their extensions' migrations as they start: something else left one
+        $this->migrations[self::NEW] = 20;
+        $this->pending[self::NEW] = [1, 0];
+        $this->quireVersions[self::NEW] = 'v0.6.1';
+
+        try {
+            $this->updater()->update($this->plan(), false, 'cli', 'darko', static fn (): null => null);
+            self::fail('It didn\'t fail.');
+        } catch (UpdateFailed $e) {
+            self::assertTrue($e->restored, 'Rolled back all the same.');
+            self::assertStringContainsString('1 of Quire and its extensions, 0 of the site\'s own are pending', $e->getMessage());
+            self::assertStringNotContainsString('Quire 0.6.1', $e->getMessage(), 'It goes there already.');
+        }
     }
 
     public function testAVersionThatLeftTheSitesOwnMigrationPendingIsRolledBack(): void
@@ -1260,6 +1280,14 @@ final class SiteUpdaterTest extends RegistryTestCase
         $to = LockTest::lock(['quire/core' => 'v0.1.1']);
 
         return new UpdatePlan($this->name, $workspace, $from, $to, '{"require": {"quire/core": "^0.1.1"}}', $from->changesTo($to), $skeletonFiles, $workspace.'/skeleton-new', true, [], [], UpdatePlanner::siteFiles($this->paths->site($this->name)));
+    }
+
+    /**
+     * @return array{quire?: array{version: string, reference: null}}
+     */
+    private function quireReport(): array
+    {
+        return isset($this->quireVersions[$this->running]) ? ['quire' => ['version' => $this->quireVersions[$this->running], 'reference' => null]] : [];
     }
 
     private function updater(): SiteUpdater

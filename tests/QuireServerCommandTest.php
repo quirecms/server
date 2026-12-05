@@ -102,6 +102,56 @@ final class QuireServerCommandTest extends TestCase
         self::assertStringNotContainsString('docker compose', $this->calls());
     }
 
+    public function testStatusTellsTheAgentWhatTheHostFound(): void
+    {
+        $run = $this->agentCommand('status', edited: true);
+
+        self::assertTrue($run->isSuccessful(), $run->getErrorOutput());
+        self::assertStringContainsString('-e QUIRE_SERVER_HOST_DRIFT=changed front/Caddyfile agent bin/console server:status', $this->calls());
+    }
+
+    public function testStatusOfAServerAsItsReleaseLeftItTellsNothing(): void
+    {
+        $run = $this->agentCommand('status', edited: false);
+
+        self::assertTrue($run->isSuccessful(), $run->getErrorOutput());
+        self::assertMatchesRegularExpression('/-e QUIRE_SERVER_HOST_DRIFT= agent bin\/console server:status/', $this->calls());
+    }
+
+    public function testOtherCommandsDontLookAtTheServersFiles(): void
+    {
+        $this->agentCommand('site:list', edited: true);
+
+        self::assertMatchesRegularExpression('/-e QUIRE_SERVER_HOST_DRIFT= agent bin\/console server:site:list/', $this->calls());
+    }
+
+    /**
+     * A command the agent runs, on a server whose front door's Caddyfile was edited by hand or not.
+     */
+    private function agentCommand(string $command, bool $edited): Process
+    {
+        $filesystem = new Filesystem();
+        $filesystem->dumpFile($this->root.'/server/front/Caddyfile', "admin off\n");
+        Process::fromShellCommandline('sha256sum ./front/Caddyfile > .installed-files', $this->root.'/server')->mustRun();
+
+        if ($edited) {
+            $filesystem->appendToFile($this->root.'/server/front/Caddyfile', "# by hand\n");
+        }
+
+        // The agent runs; its containers have no label to compare (none in this compose.yaml)
+        $docker = (string) file_get_contents($this->stubs.'/docker');
+        file_put_contents($this->stubs.'/docker', str_replace('    ps*) ;;', '    "compose --project-directory '.$this->root.'/server --env-file '.$this->root.'/server/server.env ps --status running --quiet agent") echo agent-id ;;'."\n".'    ps*) ;;', $docker));
+        $this->stub('hostname', 'echo host');
+        $process = new Process(['sh', $this->root.'/server/bin/quire-server', $command], null, [
+            'PATH' => $this->stubs.':'.getenv('PATH'),
+            'STUBS' => $this->stubs,
+            'QUIRE_SERVER_ROOT' => $this->root,
+        ], null, 60);
+        $process->run();
+
+        return $process;
+    }
+
     /**
      * quire-server backups:setup, with the updater's container in these states, one per look.
      *
