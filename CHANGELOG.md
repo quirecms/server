@@ -8,6 +8,10 @@ All notable changes to Quire Server. The format follows [Keep a Changelog](https
 
 - **`quire-server status` says when the server doesn't run its release's files.** A release's file edited by hand on the host (the front door's Caddyfile, say) is named, with how to put the release's back: until its container is made again, the container keeps reading the file it started with. So is a front door, Docker gate or PostgreSQL that runs with other files than the server's, with `quire-server up` to make it again. Only `status` checks this, on the host: it isn't told by email or webhook.
 
+### Changed
+
+- **An update or deploy that left Quire's migrations pending names Quire 0.6.1 only when the site runs an earlier Quire** (or doesn't say which it runs). One already on 0.6.1 or later runs them as it starts: something else left them.
+
 ## [0.8.0] - 2026-12-05
 
 The Docker gate moves to YorvoGate 0.5.0, with none of its new features turned on, and a site's builder is stopped with Docker's current flag. It updates a server on 0.6.0 or later.
