@@ -15,7 +15,7 @@ FROM restic/restic:0.20.0@sha256:93999df80d4ac6cb148e82d2ef1fe6a81996f17ff535e77
 FROM ghcr.io/yorvolabs/yorvogate:0.5.0@sha256:44637e558b67b53aaa843c380b88f0c1f5d853fee5d58ec38e0a0815426eeeb2 AS yorvogate
 FROM mlocati/php-extension-installer:2.13@sha256:584fcc217b94a10187367552f6571cd8680ee4bf22bd752f1087a7d55e35e7de AS php_extension_installer
 
-FROM php:8.5-cli-alpine@sha256:b9d7db51a2b83c41420ba04de0b90e6078d4b6440e5cc480fc4dc51b18e0b6db AS agent
+FROM php:8.6-cli-alpine@sha256:19c9ad299d11db9b15a2198c1e5aa8345b1907f0ac48731f50cf024d2b64221e AS agent
 
 SHELL ["/bin/ash", "-euo", "pipefail", "-c"]
 
