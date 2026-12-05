@@ -6,7 +6,7 @@ All notable changes to Quire Server. The format follows [Keep a Changelog](https
 
 ### Added
 
-- **`quire-server status` says when the server doesn't run its release's files.** A release's file edited by hand on the host (the front door's Caddyfile, say) is named, with how to put the release's back. So is a front door, Docker gate or PostgreSQL started with other files than the server's, or still reading an old copy of a file of the server's it mounts (a file written anew, as putting the release's files back writes it, leaves a running container on the copy it started with), with `quire-server up --force-recreate <service>` to make it again. What a container reads is read on the host, through its own view of its files: nothing in it answers for it. Only `status` checks this, on the host: it isn't told by email or webhook.
+- **`quire-server status` says when the server doesn't run its release's files.** A release's file edited by hand on the host (the front door's Caddyfile, say) is named, with how to put the release's back. So is a front door, Docker gate or PostgreSQL started with other files than the server's, or still reading an old copy of a file of the server's it mounts (a file written anew, as putting the release's files back writes it, leaves a running container on the copy it started with), with `quire-server up --force-recreate <service>` to make it again (it reads them anyway from its next start: a restart, the machine's). What a container reads is read on the host, through its own view of its files: nothing in it answers for it. Only `status` checks this, on the host: it isn't told by email or webhook.
 
 ### Changed
 
@@ -15,6 +15,7 @@ All notable changes to Quire Server. The format follows [Keep a Changelog](https
 ### Fixed
 
 - **Running `install.sh` again on a server it installed, and not updated since, no longer refuses** with a file named `.installed-files.new` as changed: its record of the release's files listed the copy it was being written to.
+- **Running `install.sh` again over a release file changed since the install or the last update refuses on every system,** naming the file. Where `sha256sum` is BusyBox's (Alpine), the check failed without a word and the installer went on.
 
 ## [0.8.0] - 2026-12-05
 

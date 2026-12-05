@@ -68,7 +68,8 @@ final readonly class ReleaseDrift
         foreach ($this->stale as $service) {
             $problems[] = [
                 'summary' => \sprintf('%s runs with other files than the server\'s', self::SERVICES[$service]),
-                'advice' => \sprintf('"quire-server up --force-recreate %s" makes it again with them.', $service),
+                // A container's start mounts each file by its path again: a restart reads them too
+                'advice' => \sprintf('"quire-server up --force-recreate %s" makes it again with them (it reads them anyway from its next start: a restart, the machine\'s).', $service),
             ];
         }
 
