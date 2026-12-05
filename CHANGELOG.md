@@ -11,7 +11,7 @@ The Docker gate moves to YorvoGate 0.5.0, with none of its new features turned o
 ### Updating
 
 - The Docker gate moves to YorvoGate 0.5.0, whose state file is a new format. At its first start it says once, as a warning, that it keeps nothing of the old one ("version 1 isn't one this build reads (2)"), and reads every site's scope again from its file: no site loses anything.
-- `quire-server update --undo` back to 0.7, or an update that fails and rolls back, gives the server YorvoGate 0.4.0 again, which can't read the new format either. It says so once, as an error ("version 2 isn't one this build reads (1)"), its own `check` warns about it until the gate starts again, and it reads every site's scope from its file: nothing is lost then either.
+- `quire-server update --undo` back to 0.7, or an update that fails and rolls back, gives the server YorvoGate 0.4.0 again, which can't read the new format either. It says so once, as an error ("version 2 isn't one this build reads (1)"), at its first start, when it writes the file again in its own format, and it reads every site's scope from its file: nothing is lost then either.
 
 ### Changed
 
