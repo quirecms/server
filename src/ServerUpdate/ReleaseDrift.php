@@ -33,9 +33,9 @@ final readonly class ReleaseDrift
         $stale = [];
 
         foreach (\array_slice(explode("\n", $lines), 0, 40) as $line) {
-            if (1 === preg_match('#^changed ([A-Za-z0-9._/-]{1,200})$#D', $line, $match) && !str_contains($match[1], '..')) {
+            if (1 === preg_match('#^changed ([A-Za-z0-9._/-]{1,200})\z#', $line, $match) && !str_contains($match[1], '..')) {
                 $changed[] = $match[1];
-            } elseif (1 === preg_match('/^stale ([a-z]+)$/D', $line, $match) && isset(self::SERVICES[$match[1]])) {
+            } elseif (1 === preg_match('/^stale ([a-z]+)\z/', $line, $match) && isset(self::SERVICES[$match[1]])) {
                 $stale[] = $match[1];
             }
         }
@@ -55,7 +55,7 @@ final readonly class ReleaseDrift
             $more = \count($this->changed) - \count($shown);
             $problems[] = [
                 'summary' => \sprintf('The server\'s files differ from its release\'s: %s%s', implode(', ', $shown), $more > 0 ? \sprintf(' and %d more', $more) : ''),
-                'advice' => 'Edited by hand? '.(1 === preg_match('/^\d+\.\d+\.\d+(-rc\.\d+)?$/D', $version)
+                'advice' => 'Edited by hand? '.(1 === preg_match('/^\d+\.\d+\.\d+(-rc\.\d+)?\z/', $version)
                     ? \sprintf('"quire-server update --to=%s" puts the release\'s files back', $version)
                     : 'Installing from the checkout again ("sh install.sh --source=<checkout>") puts its files back').'; a container keeps the files it started with until it\'s made again.',
             ];
