@@ -19,8 +19,10 @@
 #   E2E_ONLY=rollback tests/e2e/run.sh … a release before 0.6 (E2E_ROLLBACK_FROM, else 0.5.2) refused by this
 #                                             release's first step, then updated with its own updater to a
 #                                             published 0.6 (E2E_ROLLBACK_TO, else 0.6.1), moved to this checkout
-#                                             and rolled back (its files put back as the updater does): every
-#                                             site served throughout
+#                                             and rolled back (its files put back as the updater does); then
+#                                             updated with that release's own updater to a published 0.7
+#                                             (E2E_ROLLBACK_NEXT, else 0.7.3: YorvoGate 0.4.0), moved to this
+#                                             checkout and rolled back again: every site served throughout
 #   E2E_CACHE=1 tests/e2e/run.sh …     keeps the machine's images and build cache between runs
 #                                             (in the volume quire-server-e2e-cache; one run at a time)
 #
@@ -1078,6 +1080,12 @@ fi
 if rollingback; then
 from=${E2E_ROLLBACK_FROM:-0.5.2}
 to=${E2E_ROLLBACK_TO:-0.6.1}
+# The gate a release on the machine pins (its compose.yaml), by its digest
+machine_gate() { inside "grep -o 'ghcr.io/yorvolabs/yorvogate:[^ ]*' /srv/quire/server/compose.yaml | head -1"; }
+# The gate's log lines about its state file (JSON, one a line): "state file" at a level, with its reason
+state_said() { grep '"msg":"state file"' "$1"; }
+# Exactly one, at that level, saying that
+state_said_once() { [ "$(state_said "$1" | wc -l)" -eq 1 ] && state_said "$1" | grep -q "\"level\":\"$2\"" && state_said "$1" | grep -q "$3"; }
 echo "== Quire Server $from with two sites"
 for site in jane kim; do
 	inside "quire-server site:add $site --domain=$site.test --admin-email=$site@example.com --title=\"Site $site\" 2>&1" > "$logs/add-$site.log" || sed 's/^/    /' "$logs/add-$site.log"
@@ -1125,7 +1133,8 @@ echo "== $from updates itself to Quire Server $to"
 inside "quire-server update --to=$to --yes 2>&1" > "$logs"/update-real.log || true
 sed 's/^/    /' "$logs"/update-real.log | tail -6
 started || true
-check "it runs Quire Server $to, its gate YorvoGate 0.3.0" "inside 'quire-server version' | grep -q \"^Quire Server $to\\\$\" && inside \"docker inspect quire-server-gate-1 --format '{{.Config.Image}}'\" | grep -q 'yorvogate:0.3.0@sha256:'"
+to_gate=$(machine_gate)
+check "it runs Quire Server $to, its gate ${to_gate#ghcr.io/yorvolabs/}" "inside 'quire-server version' | grep -q \"^Quire Server $to\\\$\" && inside \"docker inspect quire-server-gate-1 --format '{{.Config.Image}}'\" | grep -qF '$to_gate'"
 check 'jane and kim are served' 'served jane && served kim'
 archive
 
@@ -1178,7 +1187,10 @@ check 'the gate'\''s own check passes on this Docker (its seccomp, AppArmor, run
 gate_state() { inside "docker run --rm --network none -v quire-server_gate_state:/state:ro --entrypoint $1 \$(docker inspect quire-server-database-1 --format '{{.Config.Image}}') $2"; }
 gate_state ls '-ln /state' | sed 's/^/    /' || true
 check 'its state file is the gate'\''s own: root'\''s, readable by it only' "[ \"\$(gate_state stat '-c %u:%a /state/state.json')\" = '0:600' ]"
-check 'the gate says nothing wrong with its state file' "! inside 'docker logs quire-server-gate-1 2>&1' | grep -i 'state file'"
+# From YorvoGate 0.5 its state file is version 2: once, at WARN, it says it keeps nothing of the one an
+# older gate wrote (version 1), and the scopes, all valid, are read again. Anything else about it is wrong.
+inside 'docker logs quire-server-gate-1 2>&1' > "$logs"/gate-state.log || true
+check 'the gate says of its state file only that it doesn'\''t keep version 1, once' "state_said_once $logs/gate-state.log WARN 'version 1 isn.t one this build reads (2)' # $logs/gate-state.log"
 check 'both sites are served on this checkout' 'served jane && served kim'
 check 'each site has its name "edge.<domain>" on its link, and no other' "names jane-php-1 | grep -q 'edge.jane.test.quire.internal' && names kim-php-1 | grep -q 'edge.kim.test.quire.internal' && ! names jane-php-1 | grep -Eq '[:,]jane.test.quire.internal' && ! names kim-php-1 | grep -Eq '[:,]kim.test.quire.internal'"
 inside 'quire-server site:add jane-shop --domain=jane-shop.test --admin-email=shop@example.com --title="Shop" 2>&1' > "$logs"/add-nested.log || true
@@ -1194,7 +1206,7 @@ put_back
 inside 'quire-server up 2>&1' > "$logs"/up-back.log || sed 's/^/    /' "$logs"/up-back.log
 started || true
 inside 'quire-server logs agent 2>&1 | grep -v "^ *$" | tail -12' | sed 's/^/    /'
-check "it runs $to, its gate YorvoGate 0.3.0" "inside 'quire-server version' | grep -q \"^Quire Server $to\" && inside \"docker inspect quire-server-gate-1 --format '{{.Config.Image}}'\" | grep -q 'yorvogate:0.3.0@sha256:'"
+check "it runs $to, its gate ${to_gate#ghcr.io/yorvolabs/}" "inside 'quire-server version' | grep -q \"^Quire Server $to\" && inside \"docker inspect quire-server-gate-1 --format '{{.Config.Image}}'\" | grep -qF '$to_gate'"
 inside 'docker logs quire-server-gate-1 2>&1' > "$logs"/gate-back.log || true
 # What the gate said of the sites, and what it refused of them. Not YorvoGate 0.3's warning at its
 # start that the scope files have no version yet (it names the sites and says 0.4 "refuses them").
@@ -1276,6 +1288,48 @@ put_back
 inside 'quire-server up 2>&1' > "$logs"/up-left-back.log || sed 's/^/    /' "$logs"/up-left-back.log
 started || true
 check "it runs $to again, both sites served" "inside 'quire-server version' | grep -q \"^Quire Server $to\" && served jane && served kim"
+
+# The way a server on 0.7 comes to this release, and back: its gate is YorvoGate 0.4.0, whose state file
+# is version 1. With $to's own updater first (a published release, its signatures checked).
+next=${E2E_ROLLBACK_NEXT:-0.7.3}
+echo "== $to updates itself to Quire Server $next"
+inside "quire-server update --to=$next --yes 2>&1" > "$logs"/update-next.log || true
+sed 's/^/    /' "$logs"/update-next.log | tail -6
+started || true
+next_gate=$(machine_gate)
+check "it runs Quire Server $next, its gate ${next_gate#ghcr.io/yorvolabs/}" "inside 'quire-server version' | grep -q \"^Quire Server $next\\\$\" && inside \"docker inspect quire-server-gate-1 --format '{{.Config.Image}}'\" | grep -qF '$next_gate'"
+check 'jane and kim are served' 'served jane && served kim'
+archive
+
+echo "== It moves to this checkout, from $next: its gate keeps nothing of $next's state file, once"
+inside "printf '{\"from\":\"%s\",\"to\":\"dev\"}\n' $next > /srv/quire/backups/server/swap.json && chmod 600 /srv/quire/backups/server/swap.json"
+move_here
+inside 'quire-server up 2>&1' > "$logs"/up-next.log || sed 's/^/    /' "$logs"/up-next.log
+inside 'rm -f /srv/quire/backups/server/swap.json'
+started || true
+check "its gate is the checkout's, ${gate_pin#ghcr.io/yorvolabs/}" "inside \"docker inspect quire-server-gate-1 --format '{{.Config.Image}}'\" | grep -qF '$gate_pin'"
+inside 'docker logs quire-server-gate-1 2>&1' > "$logs"/gate-next.log || true
+check 'the gate says of its state file only that it doesn'\''t keep version 1, once' "state_said_once $logs/gate-next.log WARN 'version 1 isn.t one this build reads (2)' # $logs/gate-next.log"
+check 'both sites are served on this checkout' 'served jane && served kim'
+check 'the gate refused no site'\''s request on its way here' "! grep -E '\"status\": ?4(01|03)' $logs/gate-next.log | grep -q '\"scope\"'"
+
+echo "== The update rolls back: $next's files put back, as the updater does"
+put_back
+inside 'quire-server up 2>&1' > "$logs"/up-next-back.log || sed 's/^/    /' "$logs"/up-next-back.log
+started || true
+check "it runs $next, its gate ${next_gate#ghcr.io/yorvolabs/}" "inside 'quire-server version' | grep -q \"^Quire Server $next\" && inside \"docker inspect quire-server-gate-1 --format '{{.Config.Image}}'\" | grep -qF '$next_gate'"
+inside 'docker logs quire-server-gate-1 2>&1' > "$logs"/gate-next-back.log || true
+# YorvoGate 0.4 reads a state file strictly (no field it doesn't know) before its version: it gets as
+# far as the version only because version 2's one new field, the removals at expiry, is left out while
+# empty, and no scope of the server's expires. It keeps nothing of it, says so once at ERROR, reports it
+# as a problem until it starts again, and reads every scope from its file: it loses no site's claims.
+check 'the gate says of its state file only that it doesn'\''t keep version 2, once' "state_said_once $logs/gate-next-back.log ERROR 'version 2 isn.t one this build reads (1)' # $logs/gate-next-back.log"
+grep -E 'jane|kim' "$logs"/gate-next-back.log | grep -iE 'refus|unknown field' > "$logs"/gate-next-back-refused.log || true
+check 'its gate read every site'\''s scope' "[ ! -s $logs/gate-next-back-refused.log ] # $logs/gate-next-back-refused.log"
+waited=0
+until { served jane && served kim; } || [ $waited -ge 60 ]; do sleep 5; waited=$((waited + 5)); done
+check "both sites are served by $next again, with no deploy" 'served jane && served kim'
+check 'a site'\''s own command works through its scope' "inside 'quire-server site:console jane quire:about 2>&1' | grep -q 'Quire'"
 fi
 
 if want adopt; then
