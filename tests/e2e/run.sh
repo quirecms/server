@@ -59,6 +59,9 @@ inside() { docker exec "$dind" sh -c "$1"; }
 # The front door reads the host's files: each file it mounts, in the container and on the host, byte for
 # byte (an update replaces them; a container made again with them, or the same bytes, is what counts)
 front_files_match() { inside 'for d in /etc/caddy/Caddyfile /etc/caddy/pages/unavailable.html; do s=$(docker inspect -f "{{range .Mounts}}{{if eq .Destination \"$d\"}}{{.Source}}{{end}}{{end}}" quire-server-front-1) && [ -n "$s" ] && [ "$(sha256sum < "$s" | cut -d " " -f 1)" = "$(docker exec quire-server-front-1 sha256sum "$d" | cut -d " " -f 1)" ] || exit 1; done'; }
+# The gate's settings, as the gate reads them: its image has no tool to ask it with, so read through
+# its own view of its files (/proc/<its process>/root), as root on the machine
+gate_files_match() { inside 'p=$(docker inspect -f "{{.State.Pid}}" quire-server-gate-1) && [ "$p" -gt 0 ] && [ "$(sha256sum < /srv/quire/server/gate/yorvogate.yaml | cut -d " " -f 1)" = "$(sha256sum < /proc/$p/root/etc/yorvogate/yorvogate.yaml | cut -d " " -f 1)" ]'; }
 # "quire-server status" finds the server running its release's files (bin/release-drift.sh)
 no_drift() { ! inside 'quire-server status 2>&1' | grep -Eq "differ from its release|runs with other files"; }
 # A container's stops since a time (Unix seconds): "<nanoseconds> kill|die <exit code>", one a line
@@ -1052,6 +1055,17 @@ inside 'quire-server status 2>&1' > "$logs"/status-stale.log || true
 check 'status says so, and how to make it again' "grep -q 'The front door runs with other files than the server.s' $logs/status-stale.log && grep -q 'quire-server up --force-recreate front' $logs/status-stale.log && ! grep -q 'differ from its release' $logs/status-stale.log # $logs/status-stale.log"
 inside 'quire-server up --force-recreate front' > "$logs"/up-front.log 2>&1 || true
 check 'made again, it reads the release'\''s files, and status finds nothing' "front_files_match && no_drift # $logs/up-front.log"
+
+echo '== The gate'\''s settings edited by hand: the same, until the gate is made again'
+# A comment only: the policy it enforces stays the same, whichever copy it reads
+inside 'cp -p /srv/quire/server/gate/yorvogate.yaml /root/yorvogate.release && echo "# edited by hand" >> /srv/quire/server/gate/yorvogate.yaml'
+check 'the gate reads the edited file (the same inode), and status names the file' "gate_files_match && inside 'quire-server status 2>&1' | grep -q 'files differ from its release.s: gate/yorvogate.yaml'"
+inside 'rm /srv/quire/server/gate/yorvogate.yaml && cp -p /root/yorvogate.release /srv/quire/server/gate/yorvogate.yaml'
+check 'put back, the gate still reads the edited file' '! gate_files_match'
+inside 'quire-server status 2>&1' > "$logs"/status-gate-stale.log || true
+check 'status says so, and how to make it again' "grep -q 'The Docker gate runs with other files than the server.s' $logs/status-gate-stale.log && grep -q 'quire-server up --force-recreate gate' $logs/status-gate-stale.log && ! grep -q 'differ from its release' $logs/status-gate-stale.log # $logs/status-gate-stale.log"
+inside 'quire-server up --force-recreate gate' > "$logs"/up-gate.log 2>&1 || true
+check 'made again, it reads the release'\''s settings, status finds nothing, and jane is served' "gate_files_match && no_drift && inside \"curl -sk $resolve https://jane.test/\" | grep -q Jane && inside 'quire-server site:console jane quire:about 2>&1' | grep -q Quire # $logs/up-gate.log"
 
 echo '== The owner'\''s commands: the server'\''s settings, a site'\''s mail and its own commands, without root'\''s editor'
 postgres_secret=$(inside "sed -n 's/^QUIRE_SERVER_POSTGRES_PASSWORD=//p' /srv/quire/server/server.env" | tr -d "'")

@@ -54,18 +54,15 @@ final class ReleaseDriftScriptTest extends TestCase
                   org.quirecms.server.files: "sha256:not-a-service"
             YAML);
         $this->record();
-        // Each container's label and bind mounts, from files of its own (none: not there), and what
-        // it reads, from its own root: "docker exec <name> sha256sum <path>" as the container prints it
+        // Each container's label, process and bind mounts, from files of its own (none: not there).
+        // What it reads is under proc/<its process>/root, as the host sees a container's files.
         $filesystem->dumpFile($this->root.'/bin/docker', <<<'SH'
             #!/bin/sh
-            if [ "$1" = exec ]; then
-            	[ -f "$ROOTS/$2$4" ] || { echo "sha256sum: $4: No such file or directory" >&2; exit 1; }
-            	hash=$(sha256sum < "$ROOTS/$2$4"); echo "${hash%% *}  $4"; exit 0
-            fi
             name=$(eval echo "\${$#}")
             [ -f "$LABELS/$name" ] || { echo; echo "error: no such object: $name" >&2; exit 1; }
             case $3 in
             *Mounts*) cat "$MOUNTS/$name" 2>/dev/null || true ;;
+            *State.Pid*) cat "$PIDS/$name" 2>/dev/null || echo 0 ;;
             *) cat "$LABELS/$name" ;;
             esac
             SH);
@@ -73,11 +70,16 @@ final class ReleaseDriftScriptTest extends TestCase
         $this->label('front', self::FRONT);
         $this->label('gate', self::GATE);
         $this->label('database', self::DATABASE);
-        // The front door mounts its Caddyfile, and a host file outside the server's folder
+        // The front door mounts its Caddyfile, and a host file outside the server's folder; the gate,
+        // its settings (its image has no shell nor sha256sum: read from the host all the same)
         $filesystem->dumpFile($this->root.'/mounts/quire-server-front-1', $this->root."/server/front/Caddyfile\t/etc/caddy/Caddyfile\n/etc/hostname\t/etc/hostname\n");
+        $filesystem->dumpFile($this->root.'/mounts/quire-server-gate-1', $this->root."/server/gate/yorvogate.yaml\t/etc/yorvogate/yorvogate.yaml\n");
+        $filesystem->dumpFile($this->root.'/pids/quire-server-front-1', "101\n");
+        $filesystem->dumpFile($this->root.'/pids/quire-server-gate-1', "102\n");
         // Mounted as Docker mounts it: the same inode (a hard link here)
-        $filesystem->mkdir($this->root.'/roots/quire-server-front-1/etc/caddy');
-        link($this->root.'/server/front/Caddyfile', $this->root.'/roots/quire-server-front-1/etc/caddy/Caddyfile');
+        $filesystem->mkdir([$this->root.'/proc/101/root/etc/caddy', $this->root.'/proc/102/root/etc/yorvogate']);
+        link($this->root.'/server/front/Caddyfile', $this->root.'/proc/101/root/etc/caddy/Caddyfile');
+        link($this->root.'/server/gate/yorvogate.yaml', $this->root.'/proc/102/root/etc/yorvogate/yorvogate.yaml');
     }
 
     #[\Override]
@@ -138,6 +140,15 @@ final class ReleaseDriftScriptTest extends TestCase
         self::assertSame("stale front\n", $this->drift());
     }
 
+    public function testTheGateReadingAnOldCopyOfItsSettingsIsStale(): void
+    {
+        unlink($this->root.'/server/gate/yorvogate.yaml');
+        file_put_contents($this->root.'/server/gate/yorvogate.yaml', "version: 1\n# the release's own\n");
+        $this->record();
+
+        self::assertSame("stale gate\n", $this->drift());
+    }
+
     public function testAFileEditedInPlaceIsOnlyAChangedFile(): void
     {
         // The container reads the same inode: what it reads is the host's
@@ -153,11 +164,21 @@ final class ReleaseDriftScriptTest extends TestCase
         self::assertFileExists('/etc/hostname');
     }
 
-    public function testAContainerThatCantBeAskedIsntStale(): void
+    public function testAContainerWhoseFilesCantBeReadIsntStale(): void
     {
-        new Filesystem()->remove($this->root.'/roots');
+        new Filesystem()->remove($this->root.'/proc');
 
         self::assertSame('', $this->drift(), 'Not known: no line, rather than a guess.');
+    }
+
+    public function testAContainerWithoutAProcessIsntRead(): void
+    {
+        // Docker's answer for a stopped container: 0, which isn't anyone's view of its files
+        new Filesystem()->dumpFile($this->root.'/pids/quire-server-front-1', "0\n");
+        new Filesystem()->mkdir($this->root.'/proc/0/root/etc/caddy');
+        file_put_contents($this->root.'/proc/0/root/etc/caddy/Caddyfile', "other\n");
+
+        self::assertSame('', $this->drift());
     }
 
     public function testAContainerWithAnotherLabelIsSaidOnce(): void
@@ -244,12 +265,12 @@ final class ReleaseDriftScriptTest extends TestCase
 
     private function drift(): string
     {
-        $process = new Process(['sh', '-c', '. "$SCRIPT"; release_drift "$ROOT/server"'], $this->root.'/server', [
+        $process = new Process(['sh', '-c', '. "$SCRIPT"; release_drift "$ROOT/server" "$ROOT/proc"'], $this->root.'/server', [
             'SCRIPT' => \dirname(__DIR__, 2).'/bin/release-drift.sh',
             'ROOT' => $this->root,
             'LABELS' => $this->root.'/labels',
             'MOUNTS' => $this->root.'/mounts',
-            'ROOTS' => $this->root.'/roots',
+            'PIDS' => $this->root.'/pids',
             'PATH' => $this->root.'/bin:/usr/bin:/bin',
         ]);
         $process->mustRun();

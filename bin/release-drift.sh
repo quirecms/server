@@ -16,6 +16,8 @@
 # reads a file of the server's folder other than the host has it.
 release_drift() {
 	folder=$1
+	# Where each process's view of its files is (/proc; another folder only for the tests)
+	proc=${2:-/proc}
 	if [ -f "$folder/.installed-files" ]; then
 		# Each file's line "./path: OK", or "FAILED" (GNU adds " open or read" for one that's gone);
 		# without --quiet, which BusyBox's lacks. A file's name is only ever text here.
@@ -35,15 +37,20 @@ release_drift() {
 			echo "stale $service"
 			continue
 		fi
-		# The bytes it reads of each file of the server's folder it mounts, against the host's (the
-		# gate mounts none: its image has no tool to read them with). A container that can't be asked
-		# isn't said to be stale.
+		# The bytes it reads of each file of the server's folder it mounts, against the host's: read on
+		# the host (run as root) through the container's own view of its files, so it needs no tool in
+		# its image (the gate's has none) and the container doesn't answer for itself. Only compared,
+		# never shown; given at most 10 seconds each. A container whose view can't be read isn't said
+		# to be stale.
+		pid=$(docker inspect --format '{{.State.Pid}}' "quire-server-$service-1" 2>/dev/null) || continue
+		case $pid in '' | 0 | *[!0-9]*) continue ;; esac
 		docker inspect --format '{{range .Mounts}}{{if eq .Type "bind"}}{{.Source}}{{"\t"}}{{.Destination}}{{"\n"}}{{end}}{{end}}' "quire-server-$service-1" 2>/dev/null |
 			while IFS='	' read -r source destination; do
 				case $source in "$folder"/* | "$real"/*) ;; *) continue ;; esac
 				[ -f "$source" ] || continue
 				host=$(sha256sum < "$source") || continue
-				inside=$(timeout 10 docker exec "quire-server-$service-1" sha256sum "$destination" 2>/dev/null) || continue
+				# (opened by sha256sum, within its time: not by this shell, which nothing would stop)
+				inside=$(timeout 10 sha256sum "$proc/$pid/root$destination" 2>/dev/null) || continue
 				if [ "${host%% *}" != "${inside%% *}" ]; then
 					echo "stale $service"
 					break
