@@ -16,6 +16,7 @@ use Quire\Server\Notify\Notifier;
 use Quire\Server\Notify\Problems;
 use Quire\Server\Operation\OperationLog;
 use Quire\Server\Registry\SiteRegistry;
+use Quire\Server\ServerUpdate\ReleaseDrift;
 use Quire\Server\Site\Domain;
 use Quire\Server\Site\NestedNames;
 use Quire\Server\Site\Site;
@@ -23,6 +24,7 @@ use Quire\Server\Update\AutomaticUpdates;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Attribute\Option;
 use Symfony\Component\Console\Command\Command;
+use Symfony\Component\Console\Formatter\OutputFormatter;
 use Symfony\Component\Console\Style\SymfonyStyle;
 
 #[AsCommand(
@@ -123,7 +125,18 @@ final readonly class StatusCommand
     {
         $open = $this->problems->open();
         $dismissed = \count($this->problems->open(true)) - \count($open);
-        $io->section([] === $open ? 'No problems' : \sprintf('%d %s', \count($open), 1 === \count($open) ? 'problem needs you' : 'problems need you'));
+        // What the host found (quire-server passes it): the server's files against its release's.
+        // Shown here only, not told: the agent's rounds don't see the server's folder.
+        $version = getenv('QUIRE_SERVER_VERSION');
+        $drift = ReleaseDrift::fromHost((string) getenv('QUIRE_SERVER_HOST_DRIFT'))->problems(\is_string($version) ? $version : '');
+        $count = \count($open) + \count($drift);
+        $io->section(0 === $count ? 'No problems' : \sprintf('%d %s', $count, 1 === $count ? 'problem needs you' : 'problems need you'));
+
+        foreach ($drift as $problem) {
+            $io->writeln(\sprintf('<comment>%s</comment>', OutputFormatter::escape($problem['summary'])));
+            $io->writeln('  '.$problem['advice']);
+            $io->newLine();
+        }
 
         foreach ($open as $stored) {
             $problem = $stored['problem'];

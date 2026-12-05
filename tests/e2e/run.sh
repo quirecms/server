@@ -22,7 +22,7 @@
 #                                             and rolled back (its files put back as the updater does); then
 #                                             updated with that release's own updater to a published 0.7
 #                                             (E2E_ROLLBACK_NEXT, else 0.7.3: YorvoGate 0.4.0), moved to this
-#                                             checkout and rolled back again: every site served throughout
+#                                             checkout and rolled back again: every site served after each step
 #   E2E_CACHE=1 tests/e2e/run.sh …     keeps the machine's images and build cache between runs
 #                                             (in the volume quire-server-e2e-cache; one run at a time)
 #
@@ -56,6 +56,11 @@ explain() {
 	done
 }
 inside() { docker exec "$dind" sh -c "$1"; }
+# The front door reads the host's files: each file it mounts, in the container and on the host, byte for
+# byte (an update replaces them; a container made again with them, or the same bytes, is what counts)
+front_files_match() { inside 'for d in /etc/caddy/Caddyfile /etc/caddy/pages/unavailable.html; do s=$(docker inspect -f "{{range .Mounts}}{{if eq .Destination \"$d\"}}{{.Source}}{{end}}{{end}}" quire-server-front-1) && [ -n "$s" ] && [ "$(sha256sum < "$s" | cut -d " " -f 1)" = "$(docker exec quire-server-front-1 sha256sum "$d" | cut -d " " -f 1)" ] || exit 1; done'; }
+# "quire-server status" finds the server running its release's files (bin/release-drift.sh)
+no_drift() { ! inside 'quire-server status 2>&1' | grep -Eq "differ from its release|runs with other files"; }
 # A container's stops since a time (Unix seconds): "<nanoseconds> kill|die <exit code>", one a line
 worker_stops() { inside "docker events --since $2 --until \$(date +%s) --filter container=$1 --filter event=kill --filter event=die --format '{{.TimeNano}} {{.Action}} {{index .Actor.Attributes \"exitCode\"}}'"; }
 # Each stop ended by itself (its job finished, PHP's pcntl), not by Docker's kill after its grace period:
@@ -395,6 +400,9 @@ check 'it runs the release'\''s files, not a build' "inside 'grep -qx COMPOSE_FI
 check 'its settings, secrets and keys are kept' "inside 'grep -q ^QUIRE_SERVER_POSTGRES_PASSWORD=. /srv/quire/server/server.env' && [ \"\$(inside 'stat -c %a /srv/quire/server/server.env')\" = 600 ] && inside 'grep -qx key /srv/quire/server/keys/blog'"
 check 'it was backed up first (root only)' "inside 'ls /srv/quire/backups/server/*/files.tar /srv/quire/backups/server/*/database.dump' && [ \"\$(inside 'stat -c %a /srv/quire/backups/server/*/database.dump')\" = 600 ]"
 check 'the update is recorded' "inside 'quire-server operations' | grep -q 'server.update.*succeeded'"
+check 'the front door reads the release'\''s files' front_files_match
+inside "quire-server update --to=$to --yes 2>&1" > "$logs"/update-again.log || true
+check "the same release again: it runs Quire Server $to, the front door reading its files" "grep -q 'Quire Server $to runs' $logs/update-again.log && inside 'quire-server version' | grep -q \"^Quire Server $to\\\$\" && front_files_match # $logs/update-again.log"
 check 'the key that signs its backups is kept, and in none of its backups' "inside 'grep -qx the-signing-key /srv/quire/server/signing/backups.key' && ! inside 'tar -tf /srv/quire/backups/server/*/files.tar' | grep -q signing/"
 check 'nothing of the update is left in the server'\''s folder' "[ -z \"\$(inside 'ls -A /srv/quire/server' | grep '^\.update-')\" ]"
 check 'its secrets never reached a command line' "! grep -q \"\$(inside 'sed -n s/^QUIRE_SERVER_POSTGRES_PASSWORD=//p /srv/quire/server/server.env' | tr -d \"'\")\" $logs/update.log"
@@ -669,6 +677,7 @@ check 'a domain with no site says so over HTTP, rather than redirecting' "[ \"\$
 check 'a forged Host header gets 421, not another container' "[ \"\$(inside \"curl -sk $resolve -o /dev/null -w '%{http_code}' -H 'Host: quire-database' https://jane.test/\")\" = 421 ]"
 check 'a Host other than the TLS name gets 421' "[ \"\$(inside \"curl -sk --resolve www.jane.test:443:127.0.0.1 -o /dev/null -w '%{http_code}' -H 'Host: jane.test' https://www.jane.test/\")\" = 421 ]"
 check 'an unknown domain gets no certificate' "! inside \"curl -sk $resolve -o /dev/null https://evil.test/\""
+check 'the front door reads the host'\''s files, and status finds the release'\''s' 'front_files_match && no_drift'
 # the visit log holds no visitor's full address, not even one a request says it forwards for,
 # and it has a set size whatever the machine's Docker defaults are
 inside "curl -sk $resolve -o /dev/null -H 'X-Forwarded-For: 203.0.113.77' -H 'Forwarded: for=203.0.113.77' https://jane.test/" || true
@@ -1022,6 +1031,14 @@ check 'a domain it gets is served' "[ \"\$(inside \"curl -sk --resolve jane2.tes
 check 'one it no longer has is not (421)' "[ \"\$(inside \"curl -sk --resolve jane.127.0.0.1.sslip.io:443:127.0.0.1 -o /dev/null -w '%{http_code}' https://jane.127.0.0.1.sslip.io/\")\" = 421 ]"
 check 'they are listed, the main one first' "inside 'quire-server site:domains jane' | head -1 | grep -qx 'jane.test (main)'"
 inside 'quire-server site:domains jane --domain=jane.test --domain=www.jane.test --domain=jane.127.0.0.1.sslip.io --yes >/dev/null 2>&1'
+check 'the front door still reads the host'\''s files' front_files_match
+
+echo '== A release file edited by hand: status says so, until it is put back'
+inside 'cp -p /srv/quire/server/front/Caddyfile /root/Caddyfile.release && echo "# edited by hand" >> /srv/quire/server/front/Caddyfile'
+inside 'quire-server status 2>&1' > "$logs"/status-edited.log || true
+check 'status names the file and how to put it back' "grep -q 'files differ from its release.s: front/Caddyfile' $logs/status-edited.log && grep -q 'puts its files back\\|puts the release.s files back' $logs/status-edited.log # $logs/status-edited.log"
+inside 'cp -p /root/Caddyfile.release /srv/quire/server/front/Caddyfile'
+check 'put back, status finds the release'\''s files again' no_drift
 
 echo '== The owner'\''s commands: the server'\''s settings, a site'\''s mail and its own commands, without root'\''s editor'
 postgres_secret=$(inside "sed -n 's/^QUIRE_SERVER_POSTGRES_PASSWORD=//p' /srv/quire/server/server.env" | tr -d "'")
@@ -1064,6 +1081,7 @@ check 'its folder is archived, not deleted' "inside 'ls -d /srv/quire/sites/.rem
 check 'it is no longer served (421)' "[ \"\$(inside \"curl -sk $resolve -o /dev/null -w '%{http_code}' https://jane.test/\")\" = 421 ]"
 check 'its containers are gone' "! inside 'docker ps -a --format \"{{.Names}}\"' | grep -q '^jane-'"
 check 'its database is gone' "pg \"SELECT count(*) FROM pg_database WHERE datname = 'site_jane'\" | grep -qx 0"
+check 'the front door still reads the host'\''s files' front_files_match
 
 echo '== A way back: a removed site brought back, a restore undone'
 inside 'quire-server site:restore-removed jane --yes 2>&1' | tee "$logs"/restore-removed.log | sed 's/^/    /'
@@ -1104,7 +1122,8 @@ archive() { inside "cd /srv/quire/server && { $release_entries; echo ./server.en
 put_back() { inside "cd /srv/quire/server && $release_entries -exec rm -rf {} + && tar -xf /root/server-before.tar --no-same-owner"; }
 archive
 # This checkout's files and agent, as an update replaces them
-move_here() { inside 'tar -C /root/quire-server -cf - . | tar -C /srv/quire/server -xf - --no-same-owner' && inside "sed -i 's/^QUIRE_SERVER_IMAGE=.*/QUIRE_SERVER_IMAGE=/' /srv/quire/server/server.env"; }
+# (and its record of the release's files' checksums, as ServerFolder writes it: what's kept left out)
+move_here() { inside 'tar -C /root/quire-server -cf - . | tar -C /srv/quire/server -xf - --no-same-owner' && inside "sed -i 's/^QUIRE_SERVER_IMAGE=.*/QUIRE_SERVER_IMAGE=/' /srv/quire/server/server.env" && inside 'cd /srv/quire/server && find . -type f ! -name .installed-files ! -name .installed ! -name "server.env*" ! -name .updater-key ! -path "./domains/*" ! -path "./keys/*" ! -path "./signing/*" ! -path "./work/*" ! -path "./.update-*" -print0 | xargs -0 sha256sum | LC_ALL=C sort > .installed-files && chmod 600 .installed-files'; }
 
 # An update to this release from $from: its updater writes the update's record, puts the release's files
 # in place and starts them as ServerStack::up does. This release's first step refuses it before any of
@@ -1312,6 +1331,7 @@ inside 'docker logs quire-server-gate-1 2>&1' > "$logs"/gate-next.log || true
 check 'the gate says of its state file only that it doesn'\''t keep version 1, once' "state_said_once $logs/gate-next.log WARN 'version 1 isn.t one this build reads (2)' # $logs/gate-next.log"
 check 'both sites are served on this checkout' 'served jane && served kim'
 check 'the gate refused no site'\''s request on its way here' "! grep -E '\"status\": ?4(01|03)' $logs/gate-next.log | grep -q '\"scope\"'"
+check 'the front door reads this checkout'\''s files, and status finds them the release'\''s' 'front_files_match && no_drift'
 
 echo "== The update rolls back: $next's files put back, as the updater does"
 put_back
@@ -1321,8 +1341,8 @@ check "it runs $next, its gate ${next_gate#ghcr.io/yorvolabs/}" "inside 'quire-s
 inside 'docker logs quire-server-gate-1 2>&1' > "$logs"/gate-next-back.log || true
 # YorvoGate 0.4 reads a state file strictly (no field it doesn't know) before its version: it gets as
 # far as the version only because version 2's one new field, the removals at expiry, is left out while
-# empty, and no scope of the server's expires. It keeps nothing of it, says so once at ERROR, reports it
-# as a problem until it starts again, and reads every scope from its file: it loses no site's claims.
+# empty, and no scope of the server's expires. It keeps nothing of it, says so once at ERROR as it writes
+# the file again in its own format, and reads every scope from its file: it loses no site's claims.
 check 'the gate says of its state file only that it doesn'\''t keep version 2, once' "state_said_once $logs/gate-next-back.log ERROR 'version 2 isn.t one this build reads (1)' # $logs/gate-next-back.log"
 grep -E 'jane|kim' "$logs"/gate-next-back.log | grep -iE 'refus|unknown field' > "$logs"/gate-next-back-refused.log || true
 check 'its gate read every site'\''s scope' "[ ! -s $logs/gate-next-back-refused.log ] # $logs/gate-next-back-refused.log"
@@ -1330,6 +1350,7 @@ waited=0
 until { served jane && served kim; } || [ $waited -ge 60 ]; do sleep 5; waited=$((waited + 5)); done
 check "both sites are served by $next again, with no deploy" 'served jane && served kim'
 check 'a site'\''s own command works through its scope' "inside 'quire-server site:console jane quire:about 2>&1' | grep -q 'Quire'"
+check "the front door reads $next's files again" front_files_match
 fi
 
 if want adopt; then
