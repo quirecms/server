@@ -4,6 +4,10 @@ All notable changes to Quire Server. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-05
+
+The Docker gate moves to YorvoGate 0.5.0, with none of its new features turned on, and a site's builder is stopped with Docker's current flag. It updates a server on 0.6.0 or later.
+
 ### Updating
 
 - The Docker gate moves to YorvoGate 0.5.0, whose state file is a new format. At its first start it says once, as a warning, that it keeps nothing of the old one ("version 1 isn't one this build reads (2)"), and reads every site's scope again from its file: no site loses anything.
