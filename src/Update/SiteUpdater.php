@@ -841,7 +841,9 @@ final readonly class SiteUpdater
         $site = \is_int($site) ? $site : 0;
 
         if ($quire > 0 || $site > 0) {
-            throw new \RuntimeException(\sprintf('Migrations didn\'t run as it started: %d of Quire and its extensions, %d of the site\'s own are pending.', $quire, $site));
+            // Quire 0.6.0 and earlier skip their enabled extensions' new migrations as a production
+            // image starts; 0.6.1 runs them
+            throw new \RuntimeException(\sprintf('Migrations didn\'t run as it started: %d of Quire and its extensions, %d of the site\'s own are pending.%s', $quire, $site, $quire > 0 ? ' Take the site to Quire 0.6.1 or later, which runs them as it starts.' : ''));
         }
     }
 
