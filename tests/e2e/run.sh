@@ -1036,19 +1036,14 @@ check 'they are listed, the main one first' "inside 'quire-server site:domains j
 inside 'quire-server site:domains jane --domain=jane.test --domain=www.jane.test --domain=jane.127.0.0.1.sslip.io --yes >/dev/null 2>&1'
 check 'the front door still reads the host'\''s files' front_files_match
 
-echo '== A release file edited by hand: status says so, until it is put back and the front door made again'
-# Edited in place (the front door reads that inode: a restart would load it), then the release's
-# file written anew, as putting the release's files back writes it (a new inode: the front door,
-# its label unchanged, stays on the edited one), then the container made again as status advises
+echo '== A release file edited by hand: status says so, until it is put back'
+# (A file written anew while a container keeps the old one: the gate's case below. The front door
+# may be started again by then, after the domains changed, and read the new one.)
 inside 'cp -p /srv/quire/server/front/Caddyfile /root/Caddyfile.release && echo "# edited by hand" >> /srv/quire/server/front/Caddyfile'
 inside 'quire-server status 2>&1' > "$logs"/status-edited.log || true
 check 'status names the file and how to put it back' "grep -q 'files differ from its release.s: front/Caddyfile' $logs/status-edited.log && grep -q 'Put it back as the checkout it was installed from has it' $logs/status-edited.log # $logs/status-edited.log"
-inside 'rm /srv/quire/server/front/Caddyfile && cp -p /root/Caddyfile.release /srv/quire/server/front/Caddyfile'
-check 'put back, the front door still reads the edited file' '! front_files_match'
-inside 'quire-server status 2>&1' > "$logs"/status-stale.log || true
-check 'status says so, and how to make it again' "grep -q 'The front door runs with other files than the server.s' $logs/status-stale.log && grep -q 'quire-server up --force-recreate front' $logs/status-stale.log && ! grep -q 'differ from its release' $logs/status-stale.log # $logs/status-stale.log"
-inside 'quire-server up --force-recreate front' > "$logs"/up-front.log 2>&1 || true
-check 'made again, it reads the release'\''s files, and status finds nothing' "front_files_match && no_drift # $logs/up-front.log"
+inside 'cp -p /root/Caddyfile.release /srv/quire/server/front/Caddyfile'
+check 'put back, the front door reads it, and status finds nothing' 'front_files_match && no_drift'
 
 echo '== The gate'\''s settings edited by hand: the same, until the gate is made again'
 # A comment only: the policy it enforces stays the same, whichever copy it reads
