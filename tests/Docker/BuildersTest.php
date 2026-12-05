@@ -107,7 +107,7 @@ final class BuildersTest extends TestCase
         self::assertSame(['docker buildx prune', 'docker container stop'], $this->runner->keys());
         self::assertSame(['docker', 'buildx', 'prune', '--builder', 'site', '--force', '--max-used-space', '512mb'], $this->command('docker buildx prune'));
         self::assertSame(self::SITE, $this->env('docker buildx prune'), 'On the site\'s socket, as its builds.');
-        self::assertSame(['docker', 'container', 'stop', '--time', '30', 'quire-buildkit-jane'], $this->command('docker container stop'));
+        self::assertSame(['docker', 'container', 'stop', '--timeout', '30', 'quire-buildkit-jane'], $this->command('docker container stop'), 'Docker\'s own flag ("--time" is deprecated).');
         self::assertSame(GateFixture::TRUSTED, $this->env('docker container stop')['DOCKER_HOST'] ?? null);
     }
 
@@ -127,6 +127,7 @@ final class BuildersTest extends TestCase
         self::assertSame(['quire-buildkit-jane', 'quire-buildkit-kim'], GateFixture::builders($this->runner, $this->root)->stopIdle());
         self::assertSame(['docker', 'container', 'ls', '--filter', 'label=com.quirecms.server.builder', '--format', '{{.Names}}'], $this->command('docker container ls'), 'Running ones, by their label.');
         self::assertSame(['docker container ls', 'docker container stop', 'docker container stop'], $this->runner->keys());
+        self::assertSame(['docker', 'container', 'stop', '--timeout', '30', 'quire-buildkit-jane'], $this->command('docker container stop'));
     }
 
     public function testOnlyTheBuildersOfEarlierReleasesGo(): void

@@ -492,6 +492,7 @@ final class SiteUpdaterTest extends RegistryTestCase
         } catch (UpdateFailed $e) {
             self::assertTrue($e->restored, 'Rolled back.');
             self::assertStringContainsString('1 of Quire and its extensions, 0 of the site\'s own are pending', $e->getMessage());
+            self::assertStringContainsString('Take the site to Quire 0.6.1 or later', $e->getMessage(), 'What fixes it: Quire 0.6.0 and earlier skip extensions\' new migrations as their image starts.');
         }
 
         self::assertSame(self::OLD, $this->running);
@@ -509,6 +510,7 @@ final class SiteUpdaterTest extends RegistryTestCase
         } catch (UpdateFailed $e) {
             self::assertTrue($e->restored, 'Rolled back.');
             self::assertStringContainsString('0 of Quire and its extensions, 2 of the site\'s own are pending', $e->getMessage());
+            self::assertStringNotContainsString('Quire 0.6.1', $e->getMessage(), 'The site\'s own: no Quire version runs them.');
         }
 
         self::assertSame(self::OLD, $this->running);

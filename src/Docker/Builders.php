@@ -132,7 +132,7 @@ final readonly class Builders
             $notes[] = \sprintf('The site\'s build cache wasn\'t trimmed (%s): its next build tries again.', $this->lastLine($trimmed));
         }
 
-        $stopped = $this->docker(['container', 'stop', '--time', '30', self::container($project->name())], 120);
+        $stopped = $this->docker(['container', 'stop', '--timeout', '30', self::container($project->name())], 120);
 
         if (!$stopped->successful()) {
             $notes[] = \sprintf('The site\'s builder wasn\'t stopped (%s): it holds memory until the agent starts again.', $this->lastLine($stopped));
@@ -158,7 +158,7 @@ final readonly class Builders
                 continue;
             }
 
-            $this->docker(['container', 'stop', '--time', '30', $container], 120)->orFail('Stopping a site\'s idle builder');
+            $this->docker(['container', 'stop', '--timeout', '30', $container], 120)->orFail('Stopping a site\'s idle builder');
             $stopped[] = $container;
         }
 
