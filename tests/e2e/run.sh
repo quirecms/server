@@ -59,6 +59,14 @@ inside() { docker exec "$dind" sh -c "$1"; }
 # The front door reads the host's files: each file of the server's folder it mounts (a folder mount, as
 # 0.4.0's pages, isn't compared), in the container and on the host, byte for byte; at least one
 front_files_match() { inside 'n=0; for m in $(docker inspect -f "{{range .Mounts}}{{if eq .Type \"bind\"}}{{.Source}}|{{.Destination}} {{end}}{{end}}" quire-server-front-1); do s=${m%%|*}; d=${m#*|}; case $s in /srv/quire/server/*) ;; *) continue ;; esac; [ -f "$s" ] || continue; [ "$(sha256sum < "$s" | cut -d " " -f 1)" = "$(docker exec quire-server-front-1 sha256sum "$d" | cut -d " " -f 1)" ] || exit 1; n=$((n + 1)); done; [ "$n" -gt 0 ]'; }
+# The front door reads the hand edit of its Caddyfile, as the host has it: its last line, and the host's, said either way
+# (with the file each reads), so a failure shows which side differs
+front_reads_edit() {
+	seen=$(inside 'docker exec quire-server-front-1 tail -n 1 /etc/caddy/Caddyfile' 2>&1)
+	echo "the front door's last line: $seen"
+	inside 'p=$(docker inspect -f "{{.State.Pid}}" quire-server-front-1); echo "the host'\''s: $(tail -n 1 /srv/quire/server/front/Caddyfile), inode $(stat -c %i /srv/quire/server/front/Caddyfile); the front door'\''s: inode $(stat -L -c %i /proc/$p/root/etc/caddy/Caddyfile), mounted from $(docker inspect -f "{{range .Mounts}}{{.Source}} {{end}}" quire-server-front-1)"' 2>&1
+	[ "$seen" = '# edited by hand' ] && front_files_match
+}
 # The gate's settings, as the gate reads them: its image has no tool to ask it with, so read through
 # its own view of its files (/proc/<its process>/root), as root on the machine
 gate_files_match() { inside 'p=$(docker inspect -f "{{.State.Pid}}" quire-server-gate-1) && [ "$p" -gt 0 ] && [ "$(sha256sum < /srv/quire/server/gate/yorvogate.yaml | cut -d " " -f 1)" = "$(sha256sum < /proc/$p/root/etc/yorvogate/yorvogate.yaml | cut -d " " -f 1)" ]'; }
@@ -1056,7 +1064,7 @@ echo '== A release file edited by hand: status says so, until it is put back'
 # so it reads the host's file itself, not the old one the update above left it on.
 inside 'quire-server up --force-recreate front >/dev/null 2>&1'
 inside 'cp -p /srv/quire/server/front/Caddyfile /root/Caddyfile.release && echo "# edited by hand" >> /srv/quire/server/front/Caddyfile'
-check 'the front door reads the edit' "! front_files_match && inside 'docker exec quire-server-front-1 tail -n 1 /etc/caddy/Caddyfile' | grep -qx '# edited by hand'"
+check 'the front door reads the edit' front_reads_edit
 inside 'quire-server status 2>&1' > "$logs"/status-edited.log || true
 check 'status names the file and how to put it back' "grep -q 'files differ from its release.s: front/Caddyfile' $logs/status-edited.log && grep -q 'Put it back as the checkout it was installed from has it' $logs/status-edited.log # $logs/status-edited.log"
 inside 'cat /root/Caddyfile.release > /srv/quire/server/front/Caddyfile'
