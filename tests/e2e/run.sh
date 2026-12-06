@@ -59,6 +59,14 @@ inside() { docker exec "$dind" sh -c "$1"; }
 # The front door reads the host's files: each file of the server's folder it mounts (a folder mount, as
 # 0.4.0's pages, isn't compared), in the container and on the host, byte for byte; at least one
 front_files_match() { inside 'n=0; for m in $(docker inspect -f "{{range .Mounts}}{{if eq .Type \"bind\"}}{{.Source}}|{{.Destination}} {{end}}{{end}}" quire-server-front-1); do s=${m%%|*}; d=${m#*|}; case $s in /srv/quire/server/*) ;; *) continue ;; esac; [ -f "$s" ] || continue; [ "$(sha256sum < "$s" | cut -d " " -f 1)" = "$(docker exec quire-server-front-1 sha256sum "$d" | cut -d " " -f 1)" ] || exit 1; n=$((n + 1)); done; [ "$n" -gt 0 ]'; }
+# The front door reads the hand edit of its Caddyfile, as the host has it: its last line, and the host's, said either way
+# (with the file each reads), so a failure shows which side differs
+front_reads_edit() {
+	seen=$(inside 'docker exec quire-server-front-1 tail -n 1 /etc/caddy/Caddyfile' 2>&1)
+	echo "the front door's last line: $seen"
+	inside 'p=$(docker inspect -f "{{.State.Pid}}" quire-server-front-1); echo "the host'\''s: $(tail -n 1 /srv/quire/server/front/Caddyfile), inode $(stat -c %i /srv/quire/server/front/Caddyfile); the front door'\''s: inode $(stat -L -c %i /proc/$p/root/etc/caddy/Caddyfile), mounted from $(docker inspect -f "{{range .Mounts}}{{.Source}} {{end}}" quire-server-front-1)"' 2>&1
+	[ "$seen" = '# edited by hand' ] && front_files_match
+}
 # The gate's settings, as the gate reads them: its image has no tool to ask it with, so read through
 # its own view of its files (/proc/<its process>/root), as root on the machine
 gate_files_match() { inside 'p=$(docker inspect -f "{{.State.Pid}}" quire-server-gate-1) && [ "$p" -gt 0 ] && [ "$(sha256sum < /srv/quire/server/gate/yorvogate.yaml | cut -d " " -f 1)" = "$(sha256sum < /proc/$p/root/etc/yorvogate/yorvogate.yaml | cut -d " " -f 1)" ]'; }
@@ -240,6 +248,13 @@ fi
 server_env=$(inside 'sha256sum /srv/quire/server/server.env')
 inside "$install" > "$logs"/install-again.log || true
 check 'running the installer again changes nothing' "grep -q 'installed in /srv/quire/server already' $logs/install-again.log && grep -q 'Quire Server runs' $logs/install-again.log && [ \"\$(inside 'sha256sum /srv/quire/server/server.env')\" = \"$server_env\" ]"
+# A release's file changed since: the installer says which, and runs none of it
+inside 'cp -p /srv/quire/server/front/Caddyfile /root/Caddyfile.installed && echo "# edited by hand" >> /srv/quire/server/front/Caddyfile'
+inside "$install" > "$logs"/install-changed.log 2>&1 && changed_ran=yes || changed_ran=no
+# Put back in place, so the running front door reads it too (cp writes a new file, which a
+# container that mounts the old one doesn't see)
+inside 'cat /root/Caddyfile.installed > /srv/quire/server/front/Caddyfile'
+check 'over a changed file, the installer refuses and names it' "[ $changed_ran = no ] && grep -q 'changed since it was installed or updated: front/Caddyfile' $logs/install-changed.log && ! grep -q 'Starting the server' $logs/install-changed.log # $logs/install-changed.log"
 if want adopt && ! from_release; then
 check 'once a site has its addresses, the installer doesn'\''t change the range' "! installing --site-networks=10.73.0.0/16 > $logs/install-range.log && grep -q 'keep them, so --site-networks can' $logs/install-range.log && [ \"\$(inside 'sha256sum /srv/quire/server/server.env')\" = \"$server_env\" ]"
 fi
@@ -799,7 +814,8 @@ check 'its log has the steps, and no secret' "inside 'quire-server operations $o
 echo '== Updating the site'
 check 'its versions are recorded in its folder' "inside 'test -f /srv/quire/sites/jane/composer.lock'"
 check 'the front door says "back in a moment" while a site is down' "inside 'docker stop jane-php-1 >/dev/null' && inside \"curl -sk $resolve -D- https://jane.test/\" | grep -q '^HTTP/2 503' && inside \"curl -sk $resolve https://jane.test/\" | grep -q 'Back in a moment'; inside 'docker start jane-php-1 >/dev/null; sleep 15'"
-# An update replaces the release's files, the front door's among them: it still finds its page
+# An update replaces the release's files, the front door's among them: it still finds its page.
+# (Their bytes are the same, so "up" leaves the front door as it is, on the old files.)
 inside 'cd /srv/quire/server && cp -Rp front /root/front.new && rm -rf front && mv /root/front.new front && quire-server up >/dev/null 2>&1'
 check 'and still does once an update replaced its files' "inside 'docker stop jane-php-1 >/dev/null' && inside \"curl -sk $resolve -D- https://jane.test/\" | grep -q '^HTTP/2 503' && inside \"curl -sk $resolve https://jane.test/\" | grep -q 'Back in a moment'; inside 'docker start jane-php-1 >/dev/null; sleep 15'"
 check 'with a domain public DNS knows too, not a loop to the front door itself' "inside 'docker stop jane-php-1 >/dev/null' && [ \"\$(inside \"curl -sk --resolve jane.127.0.0.1.sslip.io:443:127.0.0.1 -o /dev/null -w '%{http_code}' https://jane.127.0.0.1.sslip.io/\")\" = 503 ]; inside 'docker start jane-php-1 >/dev/null; sleep 15'"
@@ -1016,6 +1032,10 @@ fi
 if [ "${KEEP:-}" = 1 ]; then echo "$failures check(s) failed so far; the site is kept."; exit 0; fi
 
 if want sites; then
+# When the front door started, and how often Docker started it again: logged around the steps after
+# which it was once found started again (what starts it isn't known yet)
+front_starts() { echo "$1: $(inside "docker inspect -f '{{.RestartCount}} {{.State.StartedAt}}' quire-server-front-1")" >> "$logs"/front-starts.log; }
+front_starts 'before the crash cut short'
 echo '== A release a crash cut short, put back at the agent'\''s start'
 # As a power cut in the middle of a rebuild leaves it: its intent, naming the image it ran before (the
 # one kept to undo its update, which differs from the one it runs now)
@@ -1028,6 +1048,7 @@ waited=0
 until inside 'quire-server operations --site=jane' | grep site.recover | grep -qv running || [ $waited -ge 300 ]; do sleep 10; waited=$((waited + 10)); done
 check 'the agent puts the site back as it was before, by itself' "inside 'quire-server operations --site=jane' | grep -q 'site.recover.*succeeded' && [ \"\$(inside \"docker inspect jane-php-1 --format '{{.Image}}'\")\" = \"$before\" ] && ! inside 'test -e /srv/quire/backups/jane/release.json' && [ \"\$(inside \"curl -sk $resolve -o /dev/null -w '%{http_code}' https://jane.test/\")\" = 200 ]"
 
+front_starts 'after the agent started again'
 echo '== Its domains change'
 inside 'quire-server site:domains jane --domain=jane.test --domain=www.jane.test --domain=jane2.test --yes 2>&1' | sed 's/^/    /'
 check 'a domain it gets is served' "[ \"\$(inside \"curl -sk --resolve jane2.test:443:127.0.0.1 -o /dev/null -w '%{http_code}' https://jane2.test/\")\" = 200 ] && [ \"\$(inside \"curl -sk $resolve -o /dev/null -w '%{http_code}' https://jane.test/\")\" = 200 ]"
@@ -1036,15 +1057,21 @@ check 'they are listed, the main one first' "inside 'quire-server site:domains j
 inside 'quire-server site:domains jane --domain=jane.test --domain=www.jane.test --domain=jane.127.0.0.1.sslip.io --yes >/dev/null 2>&1'
 check 'the front door still reads the host'\''s files' front_files_match
 
+front_starts 'after the domains changed'
 echo '== A release file edited by hand: status says so, until it is put back'
-# (A file written anew while a container keeps the old one: the gate's case below. The front door
-# may be started again by then, after the domains changed, and read the new one.)
+# Edited and put back in place, as an editor that writes into the file does. (A file written anew
+# while a container keeps the old one: the gate's case below.) The front door made again first,
+# so it reads the host's file itself, not the old one the update above left it on.
+inside 'quire-server up --force-recreate front >/dev/null 2>&1'
 inside 'cp -p /srv/quire/server/front/Caddyfile /root/Caddyfile.release && echo "# edited by hand" >> /srv/quire/server/front/Caddyfile'
+check 'the front door reads the edit' front_reads_edit
 inside 'quire-server status 2>&1' > "$logs"/status-edited.log || true
 check 'status names the file and how to put it back' "grep -q 'files differ from its release.s: front/Caddyfile' $logs/status-edited.log && grep -q 'Put it back as the checkout it was installed from has it' $logs/status-edited.log # $logs/status-edited.log"
-inside 'cp -p /root/Caddyfile.release /srv/quire/server/front/Caddyfile'
+inside 'cat /root/Caddyfile.release > /srv/quire/server/front/Caddyfile'
 check 'put back, the front door reads it, and status finds nothing' 'front_files_match && no_drift'
 
+front_starts 'after the front door'\''s file was put back'
+sed 's/^/    front door: /' "$logs"/front-starts.log
 echo '== The gate'\''s settings edited by hand: the same, until the gate is made again'
 # A comment only: the policy it enforces stays the same, whichever copy it reads
 inside 'cp -p /srv/quire/server/gate/yorvogate.yaml /root/yorvogate.release && echo "# edited by hand" >> /srv/quire/server/gate/yorvogate.yaml'

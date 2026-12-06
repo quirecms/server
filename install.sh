@@ -253,7 +253,9 @@ install_files() {
 		# Its files as the release (or the last update) left them, before any of them runs as root
 		#: one changed since is said, not run
 		if [ -f "$root/server/.installed-files" ]; then
-			changed=$(cd "$root/server" && sha256sum -c --quiet .installed-files 2>/dev/null | sed 's/: .*//' | head -n 20)
+			# Each file's line "./path: OK" or "FAILED" (GNU adds " open or read" for one that's gone):
+			# no --quiet, which BusyBox's sha256sum doesn't take (it failed, and nothing was said)
+			changed=$(cd "$root/server" && LC_ALL=C sha256sum -c .installed-files 2>/dev/null | sed -n 's#^\./##; s#: FAILED.*$##p' | head -n 20)
 			[ -z "$changed" ] || die "Files of the installed server changed since it was installed or updated: $(echo "$changed" | tr '\n' ' ')
        Not running them. If you changed them, put them back; to start from a clean copy of the release, move $root/server away (mv $root/server $root/server.old, keeping server.env, keys and domains) and run this again."
 			note 'Its files are as installed'

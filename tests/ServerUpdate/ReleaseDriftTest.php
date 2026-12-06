@@ -48,8 +48,8 @@ final class ReleaseDriftTest extends TestCase
         $problems = ReleaseDrift::fromHost("stale front\nstale database")->problems('0.8.0');
 
         self::assertSame(['The front door runs with other files than the server\'s', 'PostgreSQL runs with other files than the server\'s'], array_column($problems, 'summary'));
-        self::assertSame('"quire-server up --force-recreate front" makes it again with them.', $problems[0]['advice'], 'Made again even when its configuration is the same: a file written anew leaves its label as it was.');
-        self::assertSame('"quire-server up --force-recreate database" makes it again with them.', $problems[1]['advice']);
+        self::assertSame('"quire-server up --force-recreate front" makes it again with them (it reads them anyway from its next start: a restart, the machine\'s).', $problems[0]['advice'], 'Made again even when its configuration is the same: a file written anew leaves its label as it was.');
+        self::assertSame('"quire-server up --force-recreate database" makes it again with them (it reads them anyway from its next start: a restart, the machine\'s).', $problems[1]['advice']);
     }
 
     public function testManyFilesAreCounted(): void
