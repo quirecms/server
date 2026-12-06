@@ -243,7 +243,9 @@ check 'running the installer again changes nothing' "grep -q 'installed in /srv/
 # A release's file changed since: the installer says which, and runs none of it
 inside 'cp -p /srv/quire/server/front/Caddyfile /root/Caddyfile.installed && echo "# edited by hand" >> /srv/quire/server/front/Caddyfile'
 inside "$install" > "$logs"/install-changed.log 2>&1 && changed_ran=yes || changed_ran=no
-inside 'cp -p /root/Caddyfile.installed /srv/quire/server/front/Caddyfile'
+# Put back in place, so the running front door reads it too (cp writes a new file, which a
+# container that mounts the old one doesn't see)
+inside 'cat /root/Caddyfile.installed > /srv/quire/server/front/Caddyfile'
 check 'over a changed file, the installer refuses and names it' "[ $changed_ran = no ] && grep -q 'changed since it was installed or updated: front/Caddyfile' $logs/install-changed.log && ! grep -q 'Starting the server' $logs/install-changed.log # $logs/install-changed.log"
 if want adopt && ! from_release; then
 check 'once a site has its addresses, the installer doesn'\''t change the range' "! installing --site-networks=10.73.0.0/16 > $logs/install-range.log && grep -q 'keep them, so --site-networks can' $logs/install-range.log && [ \"\$(inside 'sha256sum /srv/quire/server/server.env')\" = \"$server_env\" ]"
