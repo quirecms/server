@@ -10,6 +10,7 @@ All notable changes to Quire Server. The format follows [Keep a Changelog](https
 
 ### Changed
 
+- **SECURITY.md promises no legal action against good-faith security research,** and spells out its rules: report privately first, test on your own installation, access only what shows the problem, don't degrade the service, and give us reasonable time to fix it before you publish, normally 90 days.
 - **An update or deploy that left Quire's migrations pending names Quire 0.6.1 only when the site runs an earlier Quire** (or doesn't say which it runs). One already on 0.6.1 or later runs them as it starts: something else left them.
 
 ### Fixed
