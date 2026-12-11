@@ -18,6 +18,10 @@ All notable changes to Quire Server. The format follows [Keep a Changelog](https
 - **Running `install.sh` again on a server it installed, and not updated since, no longer refuses** with a file named `.installed-files.new` as changed: its record of the release's files listed the copy it was being written to.
 - **Running `install.sh` again over a release file changed since the install or the last update refuses on every system,** naming the file. Where `sha256sum` is BusyBox's (Alpine), the check failed without a word and the installer went on.
 
+### Security
+
+- **The Docker gate is YorvoGate 0.5.1-rc.1** (from 0.5.0), pinned by digest and checked against its release workflow's signature for its tag. It fixes two flaws in 0.5.0 and earlier ([GHSA-4qjq-q5mg-84g8](https://github.com/yorvolabs/yorvogate/security/advisories/GHSA-4qjq-q5mg-84g8)): an image archive with a link or special entry is now refused (`load.invalid`), and an object or image that another site's owner label also marks belongs to no site (`scope.object-not-own`). Sites' builds aren't affected: BuildKit writes neither. No configuration or state file changed, so an undo back to 0.5.0 keeps everything.
+
 ## [0.8.0] - 2026-12-05
 
 The Docker gate moves to YorvoGate 0.5.0, with none of its new features turned on, and a site's builder is stopped with Docker's current flag. It updates a server on 0.6.0 or later.
