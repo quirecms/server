@@ -171,18 +171,19 @@ final class WatchTest extends RegistryTestCase
 
     public function testMemoryRunningOut(): void
     {
-        $this->meminfo = sys_get_temp_dir().'/quire-watch-meminfo-'.bin2hex(random_bytes(6));
+        $meminfo = sys_get_temp_dir().'/quire-watch-meminfo-'.bin2hex(random_bytes(6));
+        $this->meminfo = $meminfo;
         // 32 GB with 3 GB free: under a tenth
-        new Filesystem()->dumpFile($this->meminfo, "MemTotal:       32859000 kB\nMemAvailable:    3145728 kB\n");
+        new Filesystem()->dumpFile($meminfo, "MemTotal:       32859000 kB\nMemAvailable:    3145728 kB\n");
         self::assertSame('Memory is running out: 3.0 GB free of 31.3 GB.', $this->problems()['memory']->summary ?? null);
 
         // 4 GB with 450 MB free: a tenth, but under 512 MB
-        new Filesystem()->dumpFile($this->meminfo, "MemTotal:        4005000 kB\nMemAvailable:     460800 kB\n");
+        new Filesystem()->dumpFile($meminfo, "MemTotal:        4005000 kB\nMemAvailable:     460800 kB\n");
         self::assertArrayHasKey('memory', $this->problems());
 
-        new Filesystem()->dumpFile($this->meminfo, "MemTotal:        4005000 kB\nMemAvailable:    2980000 kB\n");
+        new Filesystem()->dumpFile($meminfo, "MemTotal:        4005000 kB\nMemAvailable:    2980000 kB\n");
         self::assertSame([], $this->problems());
-        new Filesystem()->remove($this->meminfo);
+        new Filesystem()->remove($meminfo);
     }
 
     public function testAnUpdateOfTheServerCutShortIsAProblem(): void

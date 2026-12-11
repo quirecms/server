@@ -50,7 +50,7 @@ final readonly class Feed
 
         $latest = array_reduce($releases, static fn (?Version $carry, array $release): Version => !$carry instanceof Version || $release['version']->isNewerThan($carry) ? $release['version'] : $carry);
 
-        return new self($latest ?? throw new ReleaseVerificationFailed('Quire\'s release feed has no releases.'), $releases);
+        return new self($latest, $releases);
     }
 
     /**
