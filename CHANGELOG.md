@@ -20,7 +20,7 @@ All notable changes to Quire Server. The format follows [Keep a Changelog](https
 
 ### Security
 
-- **The Docker gate is YorvoGate 0.5.1-rc.1** (from 0.5.0), pinned by digest and checked against its release workflow's signature for its tag. It fixes two flaws in 0.5.0 and earlier ([GHSA-4qjq-q5mg-84g8](https://github.com/yorvolabs/yorvogate/security/advisories/GHSA-4qjq-q5mg-84g8)): an image archive with a link or special entry is now refused (`load.invalid`), and an object or image that another site's owner label also marks belongs to no site (`scope.object-not-own`). Sites' builds aren't affected: BuildKit writes neither. No configuration or state file changed, so an undo back to 0.5.0 keeps everything.
+- **The Docker gate is YorvoGate 0.5.1-rc.2** (from 0.5.0), pinned by digest and checked against its release workflow's signature for its tag. It fixes two flaws in 0.5.0 and earlier ([GHSA-4qjq-q5mg-84g8](https://github.com/yorvolabs/yorvogate/security/advisories/GHSA-4qjq-q5mg-84g8)): an image archive with a link or special entry is now refused (`load.invalid`), and an object or image that another site's owner label also marks belongs to no site (`scope.object-not-own`). Sites' builds aren't affected: BuildKit writes neither. No configuration or state file changed, so an undo back to 0.5.0 keeps everything. It's built with Go 1.27.5, which fixes standard-library flaws on paths the gate uses.
 
 ## [0.8.0] - 2026-12-05
 
