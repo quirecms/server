@@ -15,6 +15,7 @@ All notable changes to Quire Server. The format follows [Keep a Changelog](https
 
 ### Fixed
 
+- **A site's build is tried once more when a host it downloads from can't be reached,** as it already was after a host's error or a connection cut. It waits 30 seconds, and the operation's log says why. A host that doesn't answer at all is now named too, with what to do.
 - **Running `install.sh` again on a server it installed, and not updated since, no longer refuses** with a file named `.installed-files.new` as changed: its record of the release's files listed the copy it was being written to.
 - **Running `install.sh` again over a release file changed since the install or the last update refuses on every system,** naming the file. Where `sha256sum` is BusyBox's (Alpine), the check failed without a word and the installer went on.
 

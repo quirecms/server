@@ -56,6 +56,9 @@ explain() {
 	done
 }
 inside() { docker exec "$dind" sh -c "$1"; }
+# What the server's updater runs (update, backups:setup, database:upgrade) is read to its end: "grep -c", not
+# "grep -q", which stops at the first match. That ends the command but not its container, and the next one is
+# refused while it runs.
 # The front door reads the host's files: each file of the server's folder it mounts (a folder mount, as
 # 0.4.0's pages, isn't compared), in the container and on the host, byte for byte; at least one
 front_files_match() { inside 'n=0; for m in $(docker inspect -f "{{range .Mounts}}{{if eq .Type \"bind\"}}{{.Source}}|{{.Destination}} {{end}}{{end}}" quire-server-front-1); do s=${m%%|*}; d=${m#*|}; case $s in /srv/quire/server/*) ;; *) continue ;; esac; [ -f "$s" ] || continue; [ "$(sha256sum < "$s" | cut -d " " -f 1)" = "$(docker exec quire-server-front-1 sha256sum "$d" | cut -d " " -f 1)" ] || exit 1; n=$((n + 1)); done; [ "$n" -gt 0 ]'; }
@@ -162,7 +165,7 @@ echo '== A site installed by hand before the server (docs/docker.md): it holds p
 inside 'mkdir -p /srv/quire/sites'
 skeleton /srv/quire/sites/demo /srv/quire/sites
 inside 'cd /srv/quire/sites/demo && umask 077 && printf "# By hand\nCOMPOSE_FILE=compose.yaml:compose.prod.yaml\nSERVER_NAME=demo.test\nAPP_SECRET=%s\nPOSTGRES_PASSWORD=%s\n" "$(openssl rand -hex 32)" "$(openssl rand -hex 24)" > prod.env'
-inside 'cd /srv/quire/sites/demo && docker compose --env-file prod.env up --detach --wait --build >/dev/null 2>&1 && docker compose --env-file prod.env exec -T php bin/console quire:install --no-interaction --title="Made by hand" --admin-email=demo@example.com >/dev/null'
+inside 'cd /srv/quire/sites/demo && { docker compose --env-file prod.env up --detach --wait --build >/tmp/by-hand.log 2>&1 || { tail -n 40 /tmp/by-hand.log; exit 1; }; } && docker compose --env-file prod.env exec -T php bin/console quire:install --no-interaction --title="Made by hand" --admin-email=demo@example.com >/dev/null'
 check 'it holds port 443 itself' "inside 'docker port demo-php-1' | grep -q '443/tcp'"
 # shellcheck disable=SC2034 # read by a check (eval)
 demo_env=$(inside 'cat /srv/quire/sites/demo/prod.env')
@@ -393,7 +396,7 @@ echo "== The server updates itself to Quire Server $to (published, its signature
 inside 'mkdir -p /srv/quire/server/keys && echo key > /srv/quire/server/keys/blog && chmod 600 /srv/quire/server/keys/blog'
 # The key that signs its backups: 0.4.0's updates removed it with the release's files
 inside 'mkdir -p -m 700 /srv/quire/server/signing && echo the-signing-key > /srv/quire/server/signing/backups.key && chmod 600 /srv/quire/server/signing/backups.key'
-check 'it says a release is available' "inside 'quire-server update --check' | grep -q 'is available (this server runs a build from a checkout)'"
+check 'it says a release is available' "inside 'quire-server update --check' | grep -c 'is available (this server runs a build from a checkout)'"
 check 'a release that doesn'\''t exist changes nothing' "! inside 'quire-server update --to=0.0.0 --yes' >/dev/null 2>&1 && inside 'quire-server version' | grep -q 'built from a checkout'"
 check 'a version that isn'\''t one is refused' "! inside 'quire-server update \"--to=0.1.0/../x\" --yes' >/dev/null 2>&1"
 
@@ -505,7 +508,7 @@ inside 'quire-server backups:check 2>&1' > "$logs"/check.log || true
 check 'the stored data checks out' "grep -q 'The backups check out' $logs/check.log"
 
 server_env=$(inside 'sha256sum /srv/quire/server/server.env')
-check 'a wrong password for the repository saves nothing' "inside 'QUIRE_SERVER_BACKUP_SETUP_SECRET_KEY=e2e-secret QUIRE_SERVER_BACKUP_SETUP_PASSWORD=not-the-password-at-all quire-server backups:setup $repository --existing --yes 2>&1' | grep -q 'doesn.t open with this password' && [ \"\$(inside 'sha256sum /srv/quire/server/server.env')\" = \"$server_env\" ]"
+check 'a wrong password for the repository saves nothing' "inside 'QUIRE_SERVER_BACKUP_SETUP_SECRET_KEY=e2e-secret QUIRE_SERVER_BACKUP_SETUP_PASSWORD=not-the-password-at-all quire-server backups:setup $repository --existing --yes 2>&1' | grep -c 'doesn.t open with this password' && [ \"\$(inside 'sha256sum /srv/quire/server/server.env')\" = \"$server_env\" ]"
 # As a server that replaces this one would: the repository, its keys and its password
 inside "QUIRE_SERVER_BACKUP_SETUP_SECRET_KEY=e2e-secret QUIRE_SERVER_BACKUP_SETUP_PASSWORD='$password' quire-server backups:setup $repository --existing --yes 2>&1" > "$logs"/setup-existing.log || true
 inside 'quire-server backups jane 2>&1' > "$logs"/backups-existing.log || true
@@ -595,15 +598,15 @@ inside 'quire-server site:add jane --domain=jane.test --admin-email=jane@example
 inside "docker exec jane-php-1 bin/console quire:settings:set site.title 'Jane before'" >/dev/null
 title() { inside "curl -sk $resolve https://jane.test/" | grep -q "$1"; }
 check 'a site runs on the server'\''s PostgreSQL 18' "title 'Jane before' && pg 'SHOW server_version' | grep -q '^18\\.'"
-check 'this release runs only 18: there is nothing to upgrade to' "inside 'quire-server database:upgrade --check' | grep -q 'newest this release runs'"
+check 'this release runs only 18: there is nothing to upgrade to' "inside 'quire-server database:upgrade --check' | grep -c 'newest this release runs'"
 
 # The next major, as a release would name it: pinned by digest
 inside "docker pull -q postgres:$next >/dev/null"
 digest=$(inside "docker image inspect postgres:$next --format '{{index .RepoDigests 0}}'" | sed 's/^postgres@//')
 inside "printf 'services:\\n  database:\\n    image: postgres:%s@%s\\n' '$next' '$digest' > /srv/quire/server/database/postgres-$major.yaml"
-check "the release runs $major too, and says so" "inside 'quire-server database:upgrade --check' | grep -q -- '--to=$major'"
+check "the release runs $major too, and says so" "inside 'quire-server database:upgrade --check' | grep -c -- '--to=$major'"
 
-check "a site whose runtime has older PostgreSQL tools isn't upgraded from (its backups would fail)" "inside 'quire-server database:upgrade --yes 2>&1' | tr -s ' \\n' ' ' | grep -q 'their backups would fail' && pg 'SHOW server_version' | grep -q '^18\\.'"
+check "a site whose runtime has older PostgreSQL tools isn't upgraded from (its backups would fail)" "inside 'quire-server database:upgrade --yes 2>&1' | tr -s ' \\n' ' ' | grep -c 'their backups would fail' && pg 'SHOW server_version' | grep -q '^18\\.'"
 # Quire's runtime ships PostgreSQL 18's tools today: from here on, the site stands for one built on a
 # runtime with $major's (only what it says its version is changes; nothing below backs it up on $major)
 printf '#!/bin/sh\n[ "$1" = --version ] && echo "pg_dump (PostgreSQL) %s.0" && exit 0\nexec /usr/local/bin/pg_dump.real "$@"\n' "$major" > "$logs"/pg_dump
@@ -614,7 +617,7 @@ inside 'docker exec -u root jane-php-1 mv /usr/local/bin/pg_dump /usr/local/bin/
 check "a site built on a runtime with $major's tools says so" "inside 'docker exec jane-php-1 pg_dump --version' | grep -q \"PostgreSQL) $major\""
 
 pg 'CREATE TABLE stray (id int)' >/dev/null
-check 'a table in PostgreSQL'\''s own database is refused, nothing changed' "inside 'quire-server database:upgrade --yes 2>&1' | grep -q 'holds tables' && title 'Jane before' && pg 'SHOW server_version' | grep -q '^18\\.'"
+check 'a table in PostgreSQL'\''s own database is refused, nothing changed' "inside 'quire-server database:upgrade --yes 2>&1' | grep -c 'holds tables' && title 'Jane before' && pg 'SHOW server_version' | grep -q '^18\\.'"
 pg 'DROP TABLE stray' >/dev/null
 
 # Something holding a connection the copy wouldn't see the writes of: from inside PostgreSQL's container
@@ -647,7 +650,7 @@ check "the server starts on $major again" "pg 'SHOW server_version' | grep -q '^
 # start, the site ran (it starts by itself) and wrote to the new major
 inside "sed -i 's/\"state\": \"done\"/\"state\": \"switched\"/' /srv/quire/backups/database/*/upgrade.json && docker stop quire-server-agent-1 >/dev/null"
 # Changed by hand, the record isn't the updater's own any more: nothing is taken from it
-check 'a record the updater didn'\''t seal isn'\''t taken' "inside 'quire-server database:upgrade --recover 2>&1' | grep -q 'No upgrade was cut short'"
+check 'a record the updater didn'\''t seal isn'\''t taken' "inside 'quire-server database:upgrade --recover 2>&1' | grep -c 'No upgrade was cut short'"
 # Sealed as the updater seals it: what a real cut-short upgrade leaves
 inside 'for record in /srv/quire/backups/database/*/upgrade.json; do printf "upgrade.json %s\n" "$(sha256sum "$record" | cut -d " " -f 1)" | openssl dgst -sha256 -hmac "$(cat /srv/quire/server/.updater-key)" -r | cut -d " " -f 1 > "${record%/upgrade.json}/.seal"; done && ls /srv/quire/backups/database/*/.seal >/dev/null'
 inside "docker exec jane-php-1 bin/console quire:settings:set site.title 'Jane meanwhile'" >/dev/null
@@ -663,7 +666,7 @@ inside "quire-server database:upgrade --to=$major --yes 2>&1" > "$logs"/upgrade-
 check 'upgrading again starts from a fresh copy, the earlier one kept aside' "grep -q 'from an earlier upgrade is kept as' $logs/upgrade-again.log && pg 'SHOW server_version' | grep -q '^$major' && title 'Jane before' && inside 'docker run --rm -v quire-server_database_data:/v alpine ls /v' | grep -q \"^$major\\.before-\""
 inside 'quire-server database:upgrade --clean --yes 2>&1' | sed 's/^/    /'
 check "cleaning removes 18's data, and what was kept aside" "[ \"\$(inside 'docker run --rm -v quire-server_database_data:/v alpine ls /v')\" = $major ]"
-check 'after that, it can'\''t be undone' "inside 'quire-server database:upgrade --undo --yes 2>&1' | grep -q 'data isn.t there any more' && pg 'SHOW server_version' | grep -q '^$major'"
+check 'after that, it can'\''t be undone' "inside 'quire-server database:upgrade --undo --yes 2>&1' | grep -c 'data isn.t there any more' && pg 'SHOW server_version' | grep -q '^$major'"
 fi
 
 if want sites; then

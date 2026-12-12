@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Quire\Server\Docker;
 
+use Quire\Server\Process\Failures;
 use Quire\Server\Process\ProcessResult;
 use Quire\Server\Process\ProcessRunner;
 use Quire\Server\Registry\RuntimeBuilds;
@@ -146,9 +147,12 @@ final readonly class Compose
         try {
             $built = $this->compose($project, ['build', '--pull', '--builder', $builder, ...$arguments], timeout: 1800, output: $output);
 
-            // A download that failed on the way (a host's 504, a connection cut) passes by itself: once more
-            if (!$built->successful() && \Quire\Server\Process\Failures::transient($built->output."\n".$built->errorOutput)) {
-                $say(\sprintf("A download failed on the way (%s). Trying again in %d s…\n", \Quire\Server\Process\Failures::explain($built->output."\n".$built->errorOutput)['why'] ?? 'a host didn\'t answer', (int) $this->retrySeconds));
+            $said = $built->output."\n".$built->errorOutput;
+
+            // A download that failed on the way (a host's 504, a connection cut, a host that's gone for a
+            // moment) passes by itself: once more, whatever the second one fails with
+            if (!$built->successful() && (Failures::transient($said) || Failures::unreachable($said))) {
+                $say(\sprintf("A download failed on the way (%s). Trying again in %d s…\n", Failures::explain($said)['why'] ?? 'a host didn\'t answer', (int) $this->retrySeconds));
                 usleep((int) ($this->retrySeconds * 1_000_000));
                 $built = $this->compose($project, ['build', '--pull', '--builder', $builder, ...$arguments], timeout: 1800, output: $output);
             }
