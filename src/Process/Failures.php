@@ -51,10 +51,10 @@ final class Failures
             return ['why' => \sprintf('%s%s%s: a problem on its side or on the way, usually brief', $host ?? 'a host it needs', null === $status ? ' didn\'t answer in time' : ' answered'.$status, $package), 'next' => 'Try again in a few minutes. If it goes on, check the host\'s status page and the server\'s network.'];
         }
 
-        if (1 === preg_match('/Could not resolve host|Failed to connect to|could not translate host name|Temporary failure in name resolution|Name (?:does not resolve|or service not known)|Connection timed out|Connection refused|Network is unreachable|i\/o timeout|TLS handshake timeout|curl error (?:6|7|28)\b/i', $output)) {
+        if (self::unreachable($output)) {
             $host = null;
 
-            foreach (['/Could not resolve host:? ([A-Za-z0-9.-]+\.[A-Za-z]{2,})/', '/Failed to connect to ([A-Za-z0-9.-]+)/', '/could not translate host name "([^"]+)"/', '/Connection to ([A-Za-z0-9.:-]+) port \d+/', '/downloading https?:\/\/([A-Za-z0-9.-]+)/', '/dial tcp:? (?:lookup )?([A-Za-z0-9.-]+\.[A-Za-z]{2,})/'] as $pattern) {
+            foreach (['/Could not resolve host:? ([A-Za-z0-9.-]+\.[A-Za-z]{2,})/', '/Failed to connect to ([A-Za-z0-9.-]+)/', '/could not translate host name "([^"]+)"/', '/Connection to ([A-Za-z0-9.:-]+) port \d+/', '/downloading https?:\/\/([A-Za-z0-9.-]+)/', '/dial tcp:? (?:lookup )?([A-Za-z0-9.-]+\.[A-Za-z]{2,})/', '/Idle timeout reached for .{0,40}?"https?:\/\/([A-Za-z0-9.-]+)/'] as $pattern) {
                 if (1 === preg_match($pattern, $output, $match)) {
                     $host = $match[1];
 
@@ -97,6 +97,18 @@ final class Failures
         $output = (string) preg_replace('/\s+/', ' ', $output);
 
         return 1 === preg_match('/(?:could not be downloaded|Failed to download|failed to (?:fetch|resolve source metadata|copy)|unexpected status|returned error|status code)[^.]{0,200}?\bHTTP\/[\d.]+ (?:5\d\d|429)\b|\bHTTP\/[\d.]+ (?:5\d\d|429)\b[^.]{0,40}(?:Gateway|Service Unavailable|Bad Gateway|Too Many Requests|Internal Server Error)|\b(?:502 Bad Gateway|503 Service Unavailable|504 Gateway Time-?out|429 Too Many Requests)\b|Connection reset by peer|TLS handshake timeout|i\/o timeout|Operation timed out|curl error 28\b|unexpected EOF/i', $output);
+    }
+
+    /**
+     * Whether a host couldn't be reached: its name didn't resolve, or nothing answered. Often a setting, so
+     * only a site's build is tried again for it: it downloads from several hosts, and one of them can be
+     * gone for a moment.
+     */
+    public static function unreachable(string $output): bool
+    {
+        $output = (string) preg_replace('/\s+/', ' ', $output);
+
+        return 1 === preg_match('/Could not resolve host|Failed to connect to|could not translate host name|Temporary failure in name resolution|Name (?:does not resolve|or service not known)|Connection timed out|Connection refused|Network is unreachable|i\/o timeout|TLS handshake timeout|Idle timeout reached for|curl error (?:6|7|28)\b/i', $output);
     }
 
     /**

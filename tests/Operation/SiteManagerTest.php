@@ -341,6 +341,28 @@ final class SiteManagerTest extends RegistryTestCase
         self::assertStringContainsString('A download failed on the way (api.github.com answered HTTP 504', implode("\n", $this->operations->lines($id)));
     }
 
+    public function testABuildWhoseHostCouldntBeReachedIsTriedOnceMoreInAll(): void
+    {
+        $unreachable = 'Failed to connect to cdn.jsdelivr.net port 443 after 1 ms: Could not connect to server for "https://cdn.jsdelivr.net/npm/crelt@1.0.7/+esm".';
+        $failures = [$unreachable, (string) file_get_contents(__DIR__.'/../Process/fixtures/fail-build-download-504.txt')];
+        $builds = 0;
+        $this->script['docker compose build'] = static function (array $command) use (&$builds, $failures): ProcessResult {
+            return new ProcessResult(self::strings($command), 1, '', $failures[$builds++] ?? 'a third build');
+        };
+
+        try {
+            $this->manager()->add($this->request(), 'cli', 'darko', static fn (): null => null);
+            self::fail('It didn\'t fail.');
+        } catch (\RuntimeException $e) {
+            self::assertStringContainsString('api.github.com answered HTTP 504', $e->getMessage(), 'What the second one failed with.');
+        }
+
+        self::assertSame(2, $builds, 'One more in all, not one for each kind of failure.');
+        $lines = implode("\n", $this->operations->lines($this->operations->latest()[0]['id']));
+        self::assertStringContainsString('A download failed on the way (cdn.jsdelivr.net couldn\'t be reached from this server). Trying again', $lines);
+        $this->assertNothingLeft();
+    }
+
     public function testABuildWhoseDownloadFailsTwiceSaysWhyAndWhatToDo(): void
     {
         $failed = (string) file_get_contents(__DIR__.'/../Process/fixtures/fail-build-download-504.txt');

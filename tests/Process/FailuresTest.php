@@ -87,6 +87,34 @@ final class FailuresTest extends TestCase
         self::assertFalse(Failures::transient('The "https://api.github.com/repos/x/y/zipball/1" file could not be downloaded (HTTP/2 404 )'), 'Not there: not there either in 30 s.');
     }
 
+    /**
+     * What the download of a site's JavaScript says (Symfony's HTTP client), in each way its host can be gone.
+     */
+    #[DataProvider('unreachableHosts')]
+    public function testAHostThatCantBeReachedIsNamed(string $said): void
+    {
+        self::assertTrue(Failures::unreachable($said));
+        self::assertFalse(Failures::transient($said), 'Often a setting: only a build is tried again.');
+        self::assertSame('cdn.jsdelivr.net couldn\'t be reached from this server', Failures::explain($said)['why'] ?? null);
+    }
+
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function unreachableHosts(): iterable
+    {
+        yield 'refused' => ['Failed to connect to cdn.jsdelivr.net port 443 after 1 ms: Could not connect to server for "https://cdn.jsdelivr.net/npm/crelt@1.0.7/+esm".'];
+        yield 'no answer, its message broken over lines' => ["#19 63.629 !!    Idle timeout reached for                     \n#19 63.629 !!    \"https://cdn.jsdelivr.net/npm/crelt@1.0.7/+esm\"."];
+        yield 'its name doesn\'t resolve' => ['Could not resolve host: cdn.jsdelivr.net for "https://cdn.jsdelivr.net/npm/crelt@1.0.7/+esm".'];
+    }
+
+    public function testAHostsAnswerIsntAHostThatCantBeReached(): void
+    {
+        foreach (['fail-build-download-504.txt', 'fail-disk-full-deploy.txt', 'fail-update-build-step.txt', 'fail-deploy-key-removed.txt'] as $fixture) {
+            self::assertFalse(Failures::unreachable((string) file_get_contents(__DIR__.'/fixtures/'.$fixture)), $fixture);
+        }
+    }
+
     public function testWhatItDoesntKnowIsNotGuessed(): void
     {
         self::assertNull(Failures::explain("Error: something else entirely\n"));
