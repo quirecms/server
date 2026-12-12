@@ -162,7 +162,7 @@ echo '== A site installed by hand before the server (docs/docker.md): it holds p
 inside 'mkdir -p /srv/quire/sites'
 skeleton /srv/quire/sites/demo /srv/quire/sites
 inside 'cd /srv/quire/sites/demo && umask 077 && printf "# By hand\nCOMPOSE_FILE=compose.yaml:compose.prod.yaml\nSERVER_NAME=demo.test\nAPP_SECRET=%s\nPOSTGRES_PASSWORD=%s\n" "$(openssl rand -hex 32)" "$(openssl rand -hex 24)" > prod.env'
-inside 'cd /srv/quire/sites/demo && docker compose --env-file prod.env up --detach --wait --build >/dev/null 2>&1 && docker compose --env-file prod.env exec -T php bin/console quire:install --no-interaction --title="Made by hand" --admin-email=demo@example.com >/dev/null'
+inside 'cd /srv/quire/sites/demo && { docker compose --env-file prod.env up --detach --wait --build >/tmp/by-hand.log 2>&1 || { tail -n 40 /tmp/by-hand.log; exit 1; }; } && docker compose --env-file prod.env exec -T php bin/console quire:install --no-interaction --title="Made by hand" --admin-email=demo@example.com >/dev/null'
 check 'it holds port 443 itself' "inside 'docker port demo-php-1' | grep -q '443/tcp'"
 # shellcheck disable=SC2034 # read by a check (eval)
 demo_env=$(inside 'cat /srv/quire/sites/demo/prod.env')
