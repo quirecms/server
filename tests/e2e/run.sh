@@ -22,7 +22,10 @@
 #                                             and rolled back (its files put back as the updater does); then
 #                                             updated with that release's own updater to a published 0.7
 #                                             (E2E_ROLLBACK_NEXT, else 0.7.3: YorvoGate 0.4.0), moved to this
-#                                             checkout and rolled back again: every site served after each step
+#                                             checkout and rolled back again; then the same with the
+#                                             published 0.8 (E2E_ROLLBACK_LATEST, else 0.8.0: YorvoGate 0.5.0),
+#                                             whose gate keeps its state both ways: every site served after
+#                                             each step
 #   E2E_CACHE=1 tests/e2e/run.sh …     keeps the machine's images and build cache between runs
 #                                             (in the volume quire-server-e2e-cache; one run at a time)
 #
@@ -1397,6 +1400,53 @@ until { served jane && served kim; } || [ $waited -ge 60 ]; do sleep 5; waited=$
 check "both sites are served by $next again, with no deploy" 'served jane && served kim'
 check 'a site'\''s own command works through its scope' "inside 'quire-server site:console jane quire:about 2>&1' | grep -q 'Quire'"
 check "the front door reads $next's files again" front_files_match
+
+# The way a server on 0.8 comes to this release, and back: its gate is YorvoGate 0.5.0, whose state file
+# is version 2, as this release's. Each gate reads what the other wrote and keeps it, so neither says
+# anything of it. With $next's own updater first (a published release, its signatures checked).
+latest=${E2E_ROLLBACK_LATEST:-0.8.0}
+echo "== $next updates itself to Quire Server $latest"
+inside "quire-server update --to=$latest --yes 2>&1" > "$logs"/update-latest.log || true
+sed 's/^/    /' "$logs"/update-latest.log | tail -6
+started || true
+latest_gate=$(machine_gate)
+check "it runs Quire Server $latest, its gate ${latest_gate#ghcr.io/yorvolabs/}" "inside 'quire-server version' | grep -q \"^Quire Server $latest\\\$\" && inside \"docker inspect quire-server-gate-1 --format '{{.Config.Image}}'\" | grep -qF '$latest_gate'"
+check 'jane and kim are served' 'served jane && served kim'
+# The state file holds both sites' scopes, in the version both gates read
+state_held() { gate_state cat /state/state.json > "$1" && grep -q '"version": 2' "$1" && grep -q '"jane": {' "$1" && grep -q '"kim": {' "$1"; }
+check 'its gate holds both sites in its state file' "state_held $logs/state-latest.json # $logs/state-latest.json"
+# A gate that started (its log isn't empty) and said nothing of its state file: it kept what it read
+state_kept() { [ -s "$1" ] && [ "$(state_said "$1" | wc -l)" -eq 0 ]; }
+archive
+
+echo "== It moves to this checkout, from $latest: its gate keeps $latest's state file"
+inside "printf '{\"from\":\"%s\",\"to\":\"dev\"}\n' $latest > /srv/quire/backups/server/swap.json && chmod 600 /srv/quire/backups/server/swap.json"
+move_here
+inside 'quire-server up 2>&1' > "$logs"/up-latest.log || sed 's/^/    /' "$logs"/up-latest.log
+inside 'rm -f /srv/quire/backups/server/swap.json'
+started || true
+check "its gate is the checkout's, ${gate_pin#ghcr.io/yorvolabs/}" "inside \"docker inspect quire-server-gate-1 --format '{{.Config.Image}}'\" | grep -qF '$gate_pin'"
+inside 'docker logs quire-server-gate-1 2>&1' > "$logs"/gate-latest.log || true
+check 'the gate says nothing of its state file: it keeps it' "state_kept $logs/gate-latest.log # $logs/gate-latest.log"
+check 'both sites are served on this checkout' 'served jane && served kim'
+check 'the gate refused no site'\''s request on its way here' "! grep -E '\"status\": ?4(01|03)' $logs/gate-latest.log | grep -q '\"scope\"'"
+check 'its state file still holds both sites' "state_held $logs/state-here.json # $logs/state-here.json"
+
+echo "== The update rolls back: $latest's files put back, as the updater does"
+put_back
+inside 'quire-server up 2>&1' > "$logs"/up-latest-back.log || sed 's/^/    /' "$logs"/up-latest-back.log
+started || true
+check "it runs $latest, its gate ${latest_gate#ghcr.io/yorvolabs/}" "inside 'quire-server version' | grep -q \"^Quire Server $latest\" && inside \"docker inspect quire-server-gate-1 --format '{{.Config.Image}}'\" | grep -qF '$latest_gate'"
+inside 'docker logs quire-server-gate-1 2>&1' > "$logs"/gate-latest-back.log || true
+check 'the gate says nothing of its state file: it keeps what this release wrote' "state_kept $logs/gate-latest-back.log # $logs/gate-latest-back.log"
+check 'its state file still holds both sites' "state_held $logs/state-latest-back.json # $logs/state-latest-back.json"
+grep -E 'jane|kim' "$logs"/gate-latest-back.log | grep -iE 'refus|unknown field' > "$logs"/gate-latest-back-refused.log || true
+check 'its gate read every site'\''s scope' "[ ! -s $logs/gate-latest-back-refused.log ] # $logs/gate-latest-back-refused.log"
+waited=0
+until { served jane && served kim; } || [ $waited -ge 60 ]; do sleep 5; waited=$((waited + 5)); done
+check "both sites are served by $latest again, with no deploy" 'served jane && served kim'
+check 'a site'\''s own command works through its scope' "inside 'quire-server site:console jane quire:about 2>&1' | grep -q 'Quire'"
+check "the front door reads $latest's files again" front_files_match
 fi
 
 if want adopt; then
