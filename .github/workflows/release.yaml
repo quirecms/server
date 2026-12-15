@@ -99,6 +99,10 @@ jobs:
           echo "version=$version" >> "$GITHUB_OUTPUT"
           echo "section=$section" >> "$GITHUB_OUTPUT"
 
+      - name: It runs a released YorvoGate
+        # Candidates too: a final is its candidate's image with only its version changed
+        run: .github/release-pins.sh .
+
       - name: CI passed on it
         # A tag alone makes no release: the commit must have passed CI's checks (on main, after its pull
         # request). They may still be running when the tag is pushed: waited for, half an hour at most.
