@@ -270,7 +270,7 @@ services:
 
   # The server's PostgreSQL: the registry's database, and a database per site.
   database:
-    image: postgres:18-alpine@sha256:123b17998ccaf47e53b502e8c6a1e79afd8f579c6f3eec83c563da026f957395
+    image: postgres:18-alpine@sha256:160c9d77c84f677c94b26bd4756374f9e5a482a2d225b727776e4d8ad864bf58
     restart: unless-stopped
     # Made again when its logins' rules or its first start's script change (as the front door's)
     labels:
