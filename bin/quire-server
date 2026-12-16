@@ -96,6 +96,8 @@ cd "$root/server"
 gate_monitor_refuse() {
 	problem=$(gate_monitor_problem "$root/server")
 	[ -z "$problem" ] || { echo "$problem" >&2; exit 1; }
+	warning=$(gate_monitor_warning "$root/server")
+	[ -z "$warning" ] || echo "$warning" >&2
 }
 
 case "${1:-help}" in

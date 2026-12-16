@@ -109,14 +109,16 @@ final class QuireServerCommandTest extends TestCase
     public function testAGateMonitorGroupThatIsntAnIdStopsUpAndUpdate(): void
     {
         foreach (['up', 'update'] as $command) {
-            foreach (['gate-monitor', '0', '059990', '4294967295', '12345678901', '-1', '59990;id'] as $gid) {
+            foreach (['gate-monitor', '0', '059990', '4294967295', '12345678901', '-1', '59990;id', '1 2', '"1 2"', ' 59990', '"59990', '"59990\''] as $gid) {
                 new Filesystem()->dumpFile($this->root.'/server/server.env', "QUIRE_SERVER_GATE_MONITOR_GID={$gid}\n");
                 @unlink($this->stubs.'/calls');
 
                 $run = $this->quireServer($command);
 
                 self::assertFalse($run->isSuccessful(), $command.' '.$gid);
-                self::assertStringContainsString('QUIRE_SERVER_GATE_MONITOR_GID in '.$this->root.'/server/server.env is "'.$gid.'": a group\'s ID from 1 to 4294967294 is needed', $run->getErrorOutput());
+                // As Compose reads it: one pair of quotes around it taken off, nothing else
+                $read = 1 === preg_match('/^(["\'])(.*)\1$/', $gid, $quoted) ? $quoted[2] : $gid;
+                self::assertStringContainsString('QUIRE_SERVER_GATE_MONITOR_GID in '.$this->root.'/server/server.env is "'.$read.'": a group\'s ID from 1 to 4294967294 is needed', $run->getErrorOutput(), $gid);
                 self::assertStringNotContainsString(' up ', $this->calls(), 'Nothing started.');
                 self::assertStringNotContainsString('updater', $this->calls(), 'No updater started.');
             }
@@ -125,13 +127,43 @@ final class QuireServerCommandTest extends TestCase
 
     public function testAGateMonitorGroupIdOrNoneStartsTheServer(): void
     {
-        foreach (['', 'QUIRE_SERVER_GATE_MONITOR_GID=', 'QUIRE_SERVER_GATE_MONITOR_GID=1', 'QUIRE_SERVER_GATE_MONITOR_GID="59991"', 'QUIRE_SERVER_GATE_MONITOR_GID=4294967294'] as $line) {
+        foreach (['', 'QUIRE_SERVER_GATE_MONITOR_GID=', 'QUIRE_SERVER_GATE_MONITOR_GID=1', 'QUIRE_SERVER_GATE_MONITOR_GID="59991"', "QUIRE_SERVER_GATE_MONITOR_GID='59992'", 'QUIRE_SERVER_GATE_MONITOR_GID=""', 'QUIRE_SERVER_GATE_MONITOR_GID=4294967294'] as $line) {
             new Filesystem()->dumpFile($this->root.'/server/server.env', $line."\n");
             @unlink($this->stubs.'/calls');
 
             $this->quireServer('up');
 
             self::assertStringContainsString('up --detach --wait', $this->calls(), $line);
+        }
+    }
+
+    /**
+     * Who may read the gate's health and metrics is said at "up", not only in host-setup's log: a group
+     * with the ID that isn't gate-monitor, or none. It starts either way.
+     */
+    public function testUpSaysWhenTheIdIsntGateMonitors(): void
+    {
+        // A server.env with a setting in it, as every server's has
+        new Filesystem()->dumpFile($this->root.'/server/server.env', "QUIRE_SERVER_NAME=test\n");
+
+        foreach (['users:x:59990:', '', 'gate-monitor:x:59990:alloy'] as $group) {
+            $this->stub('getent', '[ "$1 $2" = "group 59990" ] || exit 2; [ -n "'.$group.'" ] || exit 2; echo "'.$group.'"');
+            @unlink($this->stubs.'/calls');
+
+            $run = $this->quireServer('up');
+
+            self::assertStringContainsString('up --detach --wait', $this->calls(), $group.': '.$run->getErrorOutput());
+            $said = match ($group) {
+                'users:x:59990:' => 'The group with ID 59990 (QUIRE_SERVER_GATE_MONITOR_GID) is users, not gate-monitor',
+                '' => 'No group here has the ID 59990 (QUIRE_SERVER_GATE_MONITOR_GID)',
+                default => null,
+            };
+
+            if (null === $said) {
+                self::assertStringNotContainsString('QUIRE_SERVER_GATE_MONITOR_GID', $run->getErrorOutput());
+            } else {
+                self::assertStringContainsString($said, $run->getErrorOutput());
+            }
         }
     }
 

@@ -213,7 +213,7 @@ sudo usermod --append --groups gate-monitor <user>
 curl --unix-socket /run/quire-gate/admin/admin.sock http://gate/readyz   # as that user, after logging in again
 ```
 
-If 59990 is another group's on your machine, set a free ID in `server.env`, then run `quire-server up`, which checks it and starts the gate again. Each start says in its log who may read the socket (`quire-server logs host-setup`), and warns when that group isn't `gate-monitor`.
+If 59990 is another group's on your machine, set a free ID in `server.env`, then run `quire-server up`, which checks it and starts the gate again. Each start says in its log who may read the socket (`quire-server logs host-setup`), and `quire-server up` says so too when no group has the ID or the group that has it isn't `gate-monitor`.
 
 ## Updating a site
 
