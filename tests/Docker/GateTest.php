@@ -267,6 +267,37 @@ final class GateTest extends TestCase
         }
     }
 
+    /**
+     * The admin listener answers the machine's monitoring: a unix socket only root and the group of
+     * server.env's QUIRE_SERVER_GATE_MONITOR_GID reach (the gate's own group, as the listener names
+     * none), in a host folder no other service mounts, naming no site.
+     */
+    public function testTheAdminSocketIsForTheMachinesMonitoringOnly(): void
+    {
+        $config = Yaml::parseFile(self::SERVER.'/gate/yorvogate.yaml');
+        self::assertIsArray($config);
+        self::assertSame(['address' => 'unix:///run/yorvogate/admin/admin.sock', 'scope_labels' => false], $config['admin'] ?? null, 'No TCP, the gate\'s own group, and no site named in its answers.');
+
+        $compose = Yaml::parseFile(self::SERVER.'/compose.yaml');
+        self::assertIsArray($compose);
+        $services = \is_array($compose['services'] ?? null) ? $compose['services'] : [];
+        $gate = \is_array($services['gate'] ?? null) ? $services['gate'] : [];
+        self::assertSame('0:${QUIRE_SERVER_GATE_MONITOR_GID:-59990}', $gate['user'] ?? null, 'Its group is the one the admin socket is for, 59990 unless set.');
+        self::assertSame(['0'], $gate['group_add'] ?? null, 'Root\'s too, which its other listeners name.');
+        self::assertContains('/run/quire-gate/admin:/run/yorvogate/admin', \is_array($gate['volumes'] ?? null) ? $gate['volumes'] : [], 'The host folder the monitoring reads.');
+        self::assertSame([['name' => 'trusted', 'group' => 0], ['name' => 'sites', 'group' => 0]], array_map(static fn (mixed $listener): array => ['name' => \is_array($listener) ? $listener['name'] ?? null : null, 'group' => \is_array($listener) ? $listener['socket_group'] ?? null : null], \is_array($config['listeners'] ?? null) ? $config['listeners'] : []), 'Every other socket names root\'s group: never the monitoring\'s.');
+
+        foreach ($services as $name => $service) {
+            $volumes = \is_array($service) && \is_array($service['volumes'] ?? null) ? $service['volumes'] : [];
+
+            foreach ($volumes as $volume) {
+                if ('gate' !== $name && \is_string($volume)) {
+                    self::assertStringNotContainsString('quire-gate/admin', $volume, \sprintf('%s doesn\'t reach the admin socket.', $name));
+                }
+            }
+        }
+    }
+
     public function testTheServerRunsTheGateTheTestsCheck(): void
     {
         $compose = Yaml::parseFile(self::SERVER.'/compose.yaml');
@@ -326,7 +357,7 @@ final class GateTest extends TestCase
      */
     private function check(): ProcessResult
     {
-        $config = str_replace(['/etc/yorvogate/sites', '/run/yorvogate/sites', '/run/yorvogate/trusted', '/var/lib/quire-gate/'], [$this->root.'/gate/scopes', $this->root.'/gate/sites', $this->root.'/gate/trusted', $this->root.'/gate/state/'], (string) file_get_contents(self::SERVER.'/gate/yorvogate.yaml'));
+        $config = str_replace(['/etc/yorvogate/sites', '/run/yorvogate/sites', '/run/yorvogate/trusted', '/run/yorvogate/admin', '/var/lib/quire-gate/'], [$this->root.'/gate/scopes', $this->root.'/gate/sites', $this->root.'/gate/trusted', $this->root.'/gate/admin', $this->root.'/gate/state/'], (string) file_get_contents(self::SERVER.'/gate/yorvogate.yaml'));
         new Filesystem()->dumpFile($this->root.'/yorvogate.yaml', $config);
         new Filesystem()->mkdir($this->root.'/gate/state', 0o700);
 

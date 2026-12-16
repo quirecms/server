@@ -81,6 +81,7 @@ final class ServerSettings
             \in_array($name, ['COMPOSE_FILE', 'QUIRE_SERVER_IMAGE'], true) => \sprintf('%s is the release\'s: "quire-server update" and "database:upgrade" set it.', $name),
             str_starts_with($name, 'QUIRE_SERVER_BACKUP_') => \sprintf('%s is set with the other backup settings: "quire-server backups:setup".', $name),
             \in_array($name, ['QUIRE_SERVER_APP_SECRET', 'QUIRE_SERVER_POSTGRES_PASSWORD', 'QUIRE_SERVER_DATABASE_PASSWORD'], true) => \sprintf('%s was made by the installer, and the server\'s data depends on it: it isn\'t changed here.', $name),
+            'QUIRE_SERVER_GATE_MONITOR_GID' === $name => 'QUIRE_SERVER_GATE_MONITOR_GID is the Docker gate\'s, which takes it when it starts: change it in server.env, then "quire-server up" checks it and starts the gate again.',
             'QUIRE_SERVER_SITE_NETWORKS' === $name => 'QUIRE_SERVER_SITE_NETWORKS is checked against the machine\'s routes by the installer: change it in server.env, then "quire-server up" checks it.',
             default => \sprintf('There\'s no setting %s to change here: "quire-server settings" lists them.', SiteName::printable($name)),
         };

@@ -115,6 +115,7 @@ final class SettingsCommandsTest extends RegistryTestCase
             'UPDATE_HOUR=25' => 'an hour from 0 to 23',
             'GIT_POLL_SECONDS=5' => '60 at least',
             "NAME=two\nlines" => 'control characters',
+            'GATE_MONITOR_GID=60000' => 'change it in server.env, then "quire-server up" checks it',
             'NOPE=1' => 'no setting',
         ] as $setting => $said) {
             $tester = $this->tester($this->setter());
