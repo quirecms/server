@@ -201,6 +201,20 @@ The agent watches what nobody else does, and tells you (`quire-server status` li
 
 Each problem is told **once when it starts, again each week while it lasts, and once when it's over**, never every night: a channel nobody filters. By email to `QUIRE_SERVER_NOTIFY_EMAIL` (or Let's Encrypt's address, `QUIRE_SERVER_ACME_EMAIL`), through `QUIRE_SERVER_MAILER_DSN`; and to a webhook, `QUIRE_SERVER_NOTIFY_WEBHOOK` (HTTPS, TLS 1.2 or newer; no redirects followed). The webhook's JSON body has a `text` that Slack's and Discord's incoming webhooks show as it is, the problems as data, and `sent_at`; each request is signed as GitHub signs its webhooks, `X-Quire-Signature-256: sha256=<HMAC-SHA256 of the body>` with `QUIRE_SERVER_NOTIFY_SECRET`. Messages hold names, times, advice and operation IDs, never a secret or a tool's output (the operations' log on the server has that). The agent sends them itself, with settings only it reads. `quire-server status --dismiss=<key>` stops telling of one you know about, until it's over or happens again.
 
+### Monitoring the Docker gate
+
+The Docker gate answers the machine's monitoring on a socket of the host's, `/run/quire-gate/admin/admin.sock`, GET only: `/healthz` (`ok` while it serves: for liveness), `/readyz` (200 when it can serve sites, else 503 with each check: for alerts, never for a restart, which doesn't fix a Docker that's down) and `/metrics` (Prometheus's text format). Its answers hold no secret and name no site. It's never Docker's API: nothing else is answered there.
+
+Only root and one group may connect: the group whose ID `QUIRE_SERVER_GATE_MONITOR_GID` in `server.env` gives, 59990 unless set. The server doesn't make the group. To let your monitoring's user read it:
+
+```sh
+sudo groupadd --gid 59990 gate-monitor
+sudo usermod --append --groups gate-monitor <user>
+curl --unix-socket /run/quire-gate/admin/admin.sock http://gate/readyz   # as that user, after logging in again
+```
+
+If 59990 is another group's on your machine, set a free ID in `server.env`, then run `quire-server up`, which checks it and starts the gate again. Each start says in its log who may read the socket (`quire-server logs host-setup`), and warns when that group isn't `gate-monitor`.
+
 ## Updating a site
 
 `quire-server site:update jane` first shows what would change, and changes nothing until you agree:
