@@ -200,10 +200,15 @@ services:
     restart: unless-stopped
     # Made again when its policy changes (as the front door's)
     labels:
-      org.quirecms.server.files: "sha256:f56e9603ad502499d754f06ad73f8527b8622cfb1105df2fa16ef7cfe1413afe"
+      org.quirecms.server.files: "sha256:ea330f64291437389e4cba707d555f79f0df230e14be490eeb4d37c441108dde"
     depends_on:
       update-from-0.6-or-later: {condition: service_completed_successfully}
-    user: "0:0"
+    # Root, in the group its admin socket is for (server.env's QUIRE_SERVER_GATE_MONITOR_GID, 59990 unless
+    # set): the gate makes that socket in its own group, as gate/yorvogate.yaml names none for it. In
+    # root's group too, which its other listeners name: without capabilities, it gives a socket only a
+    # group it's in.
+    user: "0:${QUIRE_SERVER_GATE_MONITOR_GID:-59990}"
+    group_add: ["0"]
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
       # The server's own settings, by their path on the host: an updater of 0.4.0 checks a release
@@ -217,6 +222,9 @@ services:
       # build loads while it checks the image's names (on disk, not in memory: a site's image is
       # hundreds of megabytes). Only the gate mounts it.
       - gate_state:/var/lib/quire-gate
+      # Its admin socket (health and metrics, gate/yorvogate.yaml), in a folder of the host's for the
+      # machine's monitoring: the socket is root's and gate-monitor's only (0660)
+      - /run/quire-gate/admin:/run/yorvogate/admin
     network_mode: none
     read_only: true
     cap_drop: [ALL]
@@ -246,11 +254,14 @@ services:
         chroot /host /bin/sh -s </opt/quire-server/gate/host-setup.sh >/facts/builder-apparmor.new && mv /facts/builder-apparmor.new /facts/builder-apparmor
         && { chroot /host /bin/sh -s </opt/quire-server/gate/host-updates.sh >/facts/host-updates.new || echo result=failed >>/facts/host-updates.new; }
         && mv /facts/host-updates.new /facts/host-updates
+        && { chroot /host /bin/sh -s </opt/quire-server/gate/admin-group.sh || true; }
     environment:
       # Only these reach the host's files, and the script checks each before it writes it
       QUIRE_SERVER_OS_UPDATES: ${QUIRE_SERVER_OS_UPDATES:-}
       QUIRE_SERVER_OS_UPDATE_HOUR: ${QUIRE_SERVER_OS_UPDATE_HOUR:-}
       QUIRE_SERVER_REBOOT: ${QUIRE_SERVER_REBOOT:-}
+      # Only read: who may read the gate's admin socket, said in the log at each start
+      QUIRE_SERVER_GATE_MONITOR_GID: ${QUIRE_SERVER_GATE_MONITOR_GID:-59990}
     privileged: true
     network_mode: none
     volumes:

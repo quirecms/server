@@ -227,6 +227,15 @@ check 'every image of the stack is pinned by digest' "! inside 'cd /srv/quire/se
 if ! from_release; then
 check 'the Docker gate has no network at all' "[ \"\$(inside 'docker inspect quire-server-gate-1 --format \"{{.HostConfig.NetworkMode}}\"')\" = none ]"
 check 'only the gate holds Docker'\''s socket (and the updater, when it runs)' "[ \"\$(inside 'docker ps --format \"{{.Names}}\" | xargs docker inspect --format \"{{.Name}} {{range .Mounts}}{{.Source}} {{end}}\"' | grep -c docker.sock)\" = 1 ] && inside 'docker inspect quire-server-gate-1 --format \"{{range .Mounts}}{{.Source}} {{end}}\"' | grep -q docker.sock"
+# The gate's admin socket (health and metrics): on the host, root's and gate-monitor's only (59990, as
+# server.env sets none); GET only, never Docker's API. A user outside the group can't connect; one in it
+# can, once the machine's owner makes the group. The log of the start named who may read it.
+admin=/run/quire-gate/admin/admin.sock
+check 'the gate'\''s admin socket is root'\''s and its group'\''s only' "[ \"\$(inside 'stat -c \"%a %u %g\" $admin')\" = '660 0 59990' ]"
+check 'it answers health and metrics, naming no site, and no Docker' "inside 'curl -sf --unix-socket $admin http://gate/healthz' | grep -qx ok && inside 'curl -sf --unix-socket $admin http://gate/metrics' | grep -q '^yorvogate_build_info' && ! inside 'curl -s --unix-socket $admin http://gate/metrics' | grep -q 'scope=' && [ \"\$(inside 'curl -s -o /dev/null -w %{http_code} -X POST --unix-socket $admin http://gate/metrics')\" = 405 ] && [ \"\$(inside 'curl -s -o /dev/null -w %{http_code} --unix-socket $admin http://gate/v1.47/containers/json')\" = 404 ]"
+check 'the start'\''s log says no group has its ID yet, and how to give it' "inside 'quire-server logs host-setup 2>&1' | grep -q 'for the group with ID 59990, which this machine doesn.t have: only root may read it'"
+inside 'addgroup -g 59990 gate-monitor && adduser -D -u 1990 -G gate-monitor monitor && adduser -D -u 1991 outsider'
+check 'a user outside the group can'\''t connect; a member can' "! inside 'su outsider -s /bin/sh -c \"curl -s --unix-socket $admin http://gate/healthz\"' && inside 'su monitor -s /bin/sh -c \"curl -sf --unix-socket $admin http://gate/healthz\"' | grep -qx ok"
 check 'the agent reaches Docker through the gate only' "[ \"\$(inside 'docker inspect quire-server-agent-1 --format \"{{range .Config.Env}}{{println .}}{{end}}\"' | grep ^DOCKER_HOST=)\" = DOCKER_HOST=unix:///run/quire-gate/trusted/trusted.sock ]"
 check 'the host was set up for builds' "inside 'docker run --rm -v quire-server_host_facts:/facts:ro alpine:3.22 cat /facts/builder-apparmor' | grep -Eqx 'none|unconfined|yorvogate-buildkit-rootless'"
 # The machine's updates (gate/host-updates.sh): this machine has no apt, so nothing is written, and

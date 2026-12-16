@@ -102,6 +102,39 @@ final class QuireServerCommandTest extends TestCase
         self::assertStringNotContainsString('docker compose', $this->calls());
     }
 
+    /**
+     * The gate doesn't start with an admin socket group that isn't an ID, and every operation on Docker
+     * goes through it: refused before Compose is asked, for "up" and for "update".
+     */
+    public function testAGateMonitorGroupThatIsntAnIdStopsUpAndUpdate(): void
+    {
+        foreach (['up', 'update'] as $command) {
+            foreach (['gate-monitor', '0', '059990', '4294967295', '12345678901', '-1', '59990;id'] as $gid) {
+                new Filesystem()->dumpFile($this->root.'/server/server.env', "QUIRE_SERVER_GATE_MONITOR_GID={$gid}\n");
+                @unlink($this->stubs.'/calls');
+
+                $run = $this->quireServer($command);
+
+                self::assertFalse($run->isSuccessful(), $command.' '.$gid);
+                self::assertStringContainsString('QUIRE_SERVER_GATE_MONITOR_GID in '.$this->root.'/server/server.env is "'.$gid.'": a group\'s ID from 1 to 4294967294 is needed', $run->getErrorOutput());
+                self::assertStringNotContainsString(' up ', $this->calls(), 'Nothing started.');
+                self::assertStringNotContainsString('updater', $this->calls(), 'No updater started.');
+            }
+        }
+    }
+
+    public function testAGateMonitorGroupIdOrNoneStartsTheServer(): void
+    {
+        foreach (['', 'QUIRE_SERVER_GATE_MONITOR_GID=', 'QUIRE_SERVER_GATE_MONITOR_GID=1', 'QUIRE_SERVER_GATE_MONITOR_GID="59991"', 'QUIRE_SERVER_GATE_MONITOR_GID=4294967294'] as $line) {
+            new Filesystem()->dumpFile($this->root.'/server/server.env', $line."\n");
+            @unlink($this->stubs.'/calls');
+
+            $this->quireServer('up');
+
+            self::assertStringContainsString('up --detach --wait', $this->calls(), $line);
+        }
+    }
+
     public function testStatusTellsTheAgentWhatTheHostFound(): void
     {
         $run = $this->agentCommand('status', edited: true);
@@ -168,6 +201,18 @@ final class QuireServerCommandTest extends TestCase
         }
 
         $process = new Process(['sh', $this->root.'/server/bin/quire-server', 'backups:setup'], null, [
+            'PATH' => $this->stubs.':'.getenv('PATH'),
+            'STUBS' => $this->stubs,
+            'QUIRE_SERVER_ROOT' => $this->root,
+        ], null, 60);
+        $process->run();
+
+        return $process;
+    }
+
+    private function quireServer(string $command): Process
+    {
+        $process = new Process(['sh', $this->root.'/server/bin/quire-server', $command], null, [
             'PATH' => $this->stubs.':'.getenv('PATH'),
             'STUBS' => $this->stubs,
             'QUIRE_SERVER_ROOT' => $this->root,
