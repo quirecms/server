@@ -12,7 +12,7 @@
 #                                             published release (E2E_UPDATE_TO, else 0.4.0: the first with a Docker gate)
 #   E2E_ONLY=backups tests/e2e/run.sh … backups off the server (restic, on an S3 service of its own)
 #   E2E_ONLY=database tests/e2e/run.sh … the server's PostgreSQL upgraded to the next major
-#                                             (E2E_POSTGRES_NEXT, else 19rc1-alpine), undone, cleaned
+#                                             (E2E_POSTGRES_NEXT, else 19-alpine), undone, cleaned
 #   E2E_ONLY=links tests/e2e/run.sh …  sites' links: the last release before them (0.3.1) installed with
 #                                             a site on the shared networks, moved to this checkout (its files and agent),
 #                                             a second site added; what each reaches of the other and the server
@@ -601,7 +601,7 @@ inside 'docker rm -f locked-s3 >/dev/null'
 fi
 
 if upgrading; then
-next=${E2E_POSTGRES_NEXT:-19rc1-alpine}
+next=${E2E_POSTGRES_NEXT:-19-alpine}
 major=${next%%[!0-9]*}
 echo "== The server's PostgreSQL upgraded to $major ($next)"
 # The agent's nightly updates and backups off on this machine: nothing else runs meanwhile.
