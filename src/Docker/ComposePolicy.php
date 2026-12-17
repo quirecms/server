@@ -30,13 +30,13 @@ final readonly class ComposePolicy
      * Service settings without host powers: allowed as they are. Among them, some that look as if they
      * reached beyond the container but don't: "dns", "dns_opt", "dns_search" and "extra_hosts" only
      * change what the container itself resolves (it reaches the same addresses through its networks'
-     * gateway anyway), "hostname" and "domainname" name it to itself, "labels" are data (but the
+     * gateway anyway), "labels" are data (but the
      * server's and Docker's own: refused below). Limits ("shm_size", "tmpfs", memory) are charged to
      * the container's own memory limit, which every service must have.
      */
     private const array SAFE_SERVICE_KEYS = [
         'attach', 'cap_drop', 'command', 'cpu_count', 'cpu_percent', 'cpu_period', 'cpu_quota', 'cpu_rt_period', 'cpu_rt_runtime', 'cpu_shares', 'cpus', 'cpuset',
-        'depends_on', 'develop', 'dns', 'dns_opt', 'dns_search', 'domainname', 'entrypoint', 'environment', 'expose', 'extra_hosts', 'healthcheck', 'hostname', 'image', 'init',
+        'depends_on', 'develop', 'dns', 'dns_opt', 'dns_search', 'entrypoint', 'environment', 'expose', 'extra_hosts', 'healthcheck', 'image', 'init',
         'labels', 'mac_address', 'mem_limit', 'mem_reservation', 'mem_swappiness', 'memswap_limit', 'pids_limit', 'platform', 'profiles', 'pull_policy', 'read_only', 'restart',
         'scale', 'shm_size', 'stdin_open', 'stop_signal', 'tmpfs', 'tty', 'ulimits', 'user', 'working_dir', 'secrets', 'configs',
     ];
@@ -94,8 +94,10 @@ final readonly class ComposePolicy
         'credential_spec' => 'uses host credentials',
         'device_cgroup_rules' => 'gives access to host devices',
         'devices' => 'gives access to host devices',
+        'domainname' => 'sets the domain the container names itself by: Docker names a site\'s containers',
         'external_links' => 'links to containers of other projects',
         'gpus' => 'gives access to host GPUs',
+        'hostname' => 'sets the name the container gives itself: Docker names a site\'s containers, by their service',
         'links' => 'adds legacy links (use networks)',
         'models' => 'runs AI models through the host',
         'privileged' => 'runs privileged, with full access to the host',
