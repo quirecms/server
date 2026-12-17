@@ -141,6 +141,8 @@ final class ComposePolicyTest extends TestCase
         yield 'the Docker socket (Compose 2.37+)' => [['services' => ['php' => ['use_api_socket' => true]]], '"use_api_socket" hands the container the Docker socket'];
         yield 'a provider program' => [['services' => ['php' => ['provider' => ['type' => 'awesomecloud']]]], '"provider" runs a program'];
         yield 'a privileged hook' => [['services' => ['php' => ['post_start' => [['command' => ['id'], 'privileged' => true]]]]], '"post_start" runs a privileged command'];
+        yield 'a host name of its own' => [['services' => ['php' => ['hostname' => 'php-host']]], '"hostname" sets the name the container gives itself'];
+        yield 'a domain name of its own' => [['services' => ['php' => ['domainname' => 'site.example']]], '"domainname" sets the domain'];
         yield 'a fixed container name' => [['services' => ['php' => ['container_name' => 'quire-server-database-1']]], '"container_name"'];
         yield 'other containers\' volumes' => [['services' => ['php' => ['volumes_from' => ['container:quire-server-database-1']]]], '"volumes_from"'];
         yield 'legacy links' => [['services' => ['php' => ['links' => ['database']]]], '"links"'];
