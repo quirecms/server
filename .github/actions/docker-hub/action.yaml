@@ -1,0 +1,30 @@
+name: Docker Hub, through its mirror
+description: >-
+  Pulls from Docker Hub go through Google's mirror of it first (mirror.gcr.io: no account, so no
+  limit of ours to run out of), then fall back to Docker Hub itself, signed in read-only, for what
+  the mirror doesn't have. Before the job's first pull: it restarts Docker.
+inputs:
+  username:
+    description: The Docker Hub user of the read-only token
+    required: true
+  token:
+    description: The read-only token
+    required: true
+runs:
+  using: composite
+  steps:
+    - name: Docker pulls through mirror.gcr.io
+      shell: bash
+      run: |
+        set -euo pipefail
+        f=/etc/docker/daemon.json
+        current=$(sudo cat "$f" 2>/dev/null || true)
+        [ -n "$current" ] || current='{}'
+        printf '%s' "$current" | jq '."registry-mirrors" = ["https://mirror.gcr.io"]' | sudo tee "$f" > /dev/null
+        sudo systemctl restart docker
+        docker info --format '{{json .RegistryConfig.Mirrors}}' | grep -q 'mirror.gcr.io'
+    - name: Sign in to Docker Hub, read-only, for what the mirror doesn't have
+      uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+      with:
+        username: ${{ inputs.username }}
+        password: ${{ inputs.token }}
