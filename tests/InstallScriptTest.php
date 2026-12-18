@@ -66,6 +66,27 @@ final class InstallScriptTest extends TestCase
     /**
      * Functions of install.sh, as they are there.
      */
+    public function testOnlyX86ProcessorsAreAccepted(): void
+    {
+        foreach (['x86_64' => [0, ''], 'aarch64' => [1, 'This release runs on x86_64 only, and this machine is arm64'], 'arm64' => [1, 'This release runs on x86_64 only'], 'riscv64' => [1, 'This machine\'s processor (riscv64) isn\'t supported: x86_64.']] as $machine => [$exit, $error]) {
+            $stubs = sys_get_temp_dir().'/install-script-'.bin2hex(random_bytes(4));
+            mkdir($stubs);
+            file_put_contents($stubs.'/uname', "#!/bin/sh\necho {$machine}\n");
+            chmod($stubs.'/uname', 0o755);
+            try {
+                $process = new Process(['sh', '-c', $this->functions('die', 'check_processor')."\ncheck_processor && echo accepted"], null, ['PATH' => $stubs.':'.getenv('PATH')]);
+                $process->run();
+            } finally {
+                unlink($stubs.'/uname');
+                rmdir($stubs);
+            }
+
+            self::assertSame($exit, $process->getExitCode(), $machine);
+            self::assertSame(0 === $exit ? "accepted\n" : '', $process->getOutput(), $machine);
+            self::assertStringContainsString($error, $process->getErrorOutput(), $machine);
+        }
+    }
+
     private function functions(string ...$names): string
     {
         $script = (string) file_get_contents(__DIR__.'/../install.sh');

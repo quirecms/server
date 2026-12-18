@@ -6,7 +6,7 @@ All notable changes to Quire Server. The format follows [Keep a Changelog](https
 
 ## [0.9.0] - 2026-12-18
 
-The Docker gate moves to YorvoGate 0.5.3, a security release, and serves its health and metrics to one host group; a site's services may no longer set their own hostname. It updates a server on 0.6.0 or later.
+The Docker gate moves to YorvoGate 0.5.3, a security release, and serves its health and metrics to one host group; a site's services may no longer set their own hostname. It runs on x86_64 only, and updates a server on 0.6.0 or later.
 
 ### Updating
 
@@ -15,6 +15,7 @@ The Docker gate moves to YorvoGate 0.5.3, a security release, and serves its hea
 - **The gate's monitoring socket is optional.** Nothing changes until a group with ID 59990 (or `QUIRE_SERVER_GATE_MONITOR_GID`'s) exists; until then `quire-server up` says so as a warning.
 - **`quire-server update --undo` back to 0.8.0** gives the server YorvoGate 0.5.0 again, which reads the same state file and keeps every site's scope. It's a way back from a broken update, not a place to stay: 0.5.0 has the flaws this release fixes. The end-to-end tests undo an update to 0.8.0 and run a site on it.
 - **From 0.5 or older:** update to 0.6.1 first (`quire-server update --to=0.6.1`), then to 0.9.0.
+- **An arm64 server stays on 0.8.0, and so on YorvoGate 0.5.0,** open to [GHSA-4qjq-q5mg-84g8](https://github.com/yorvolabs/yorvogate/security/advisories/GHSA-4qjq-q5mg-84g8) (critical) and [GHSA-5fx9-6wcq-2fmp](https://github.com/yorvolabs/yorvogate/security/advisories/GHSA-5fx9-6wcq-2fmp) (medium) until a release for arm64 comes. An update to 0.9.0 stops when it gets the image, before it changes anything, and the server runs as before. To have the fixes now, move the server's sites to an x86_64 machine with 0.9.0.
 
 ### Added
 
@@ -23,6 +24,7 @@ The Docker gate moves to YorvoGate 0.5.3, a security release, and serves its hea
 
 ### Changed
 
+- **This release is for x86_64 only.** Its image is built on Alpine, which publishes no arm64 packages with this month's busybox and sqlite fixes yet, and an image with a known flaw that has a fix isn't released. `install.sh` refuses an arm64 machine, saying so. arm64 comes back in a later release, once Alpine's arm64 packages carry the fixes.
 - **A site's services may no longer set `hostname` or `domainname`.** Docker names a site's containers by their service. A site whose compose file sets either is refused the next time the server builds or starts it, with the setting named: remove it from the file.
 - **SECURITY.md promises no legal action against good-faith security research,** and spells out its rules: report privately first, test on your own installation, access only what shows the problem, don't degrade the service, and give us reasonable time to fix it before you publish, normally 90 days.
 - **An update or deploy that left Quire's migrations pending names Quire 0.6.1 only when the site runs an earlier Quire** (or doesn't say which it runs). One already on 0.6.1 or later runs them as it starts: something else left them.
@@ -36,7 +38,7 @@ The Docker gate moves to YorvoGate 0.5.3, a security release, and serves its hea
 ### Security
 
 - **Symfony 8.1.15** (from 8.1.12), with its components at their fixed releases: it fixes flaws published on 2026-12-16 in the HTTP client, request handling, routing, mail and the cache, among them requests whose crafted multipart bodies point uploaded files at any server file, and proxies' credentials sent to HTTPS servers.
-- **The Docker gate is YorvoGate 0.5.3** (from 0.5.0), pinned by digest and checked against its release workflow's signature for its tag. Like 0.5.1 and 0.5.2, it fixes two flaws in 0.5.0 and earlier ([GHSA-4qjq-q5mg-84g8](https://github.com/yorvolabs/yorvogate/security/advisories/GHSA-4qjq-q5mg-84g8)): an image archive with a link or special entry is now refused (`load.invalid`), and an object or image that another site's owner label also marks belongs to no site (`scope.object-not-own`). Sites' builds aren't affected: BuildKit writes neither. It leaves out of image lists an image that Docker describes in over 1 MiB, and refuses to create a container, network or volume from a body over 4 MiB; a site's build and deploy, as the end-to-end tests run them, pass under both limits. 0.5.3 is a security release: it refuses two more kinds of request from a site (`policy.network` and `scope.container-host-access`); see its release notes. It's built with Go 1.27.5, which fixes standard-library flaws on paths the gate uses. No configuration change is needed.
+- **The Docker gate is YorvoGate 0.5.3** (from 0.5.0), pinned by digest and checked against its release workflow's signature for its tag. Like 0.5.2, it fixes flaws in 0.5.0 and earlier ([GHSA-4qjq-q5mg-84g8](https://github.com/yorvolabs/yorvogate/security/advisories/GHSA-4qjq-q5mg-84g8), critical, fixed in 0.5.1; [GHSA-5fx9-6wcq-2fmp](https://github.com/yorvolabs/yorvogate/security/advisories/GHSA-5fx9-6wcq-2fmp), medium, fixed in 0.5.2): an image archive with a link or special entry is now refused (`load.invalid`), and an object or image that another site's owner label also marks belongs to no site (`scope.object-not-own`). Sites' builds aren't affected: BuildKit writes neither. It leaves out of image lists an image that Docker describes in over 1 MiB, and refuses to create a container, network or volume from a body over 4 MiB; a site's build and deploy, as the end-to-end tests run them, pass under both limits. 0.5.3 is a security release: it refuses two more kinds of request from a site (`policy.network` and `scope.container-host-access`); see its release notes. It's built with Go 1.27.5, which fixes standard-library flaws on paths the gate uses. No configuration change is needed.
 
 ## [0.8.0] - 2026-12-05
 

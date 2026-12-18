@@ -1,7 +1,7 @@
 ---
 name: Release
 
-# A version tag (v1.2.3) on main makes a release: the agent's image for x86_64 and arm64 on
+# A version tag (v1.2.3) on main makes a release: the agent's image for the platforms in PLATFORMS on
 # ghcr.io/quirecms/server, with its SBOM and build provenance, and a GitHub release with the server's
 # files (quire-server-<version>.tar.gz), install.sh, and release.env, which names the image by digest
 # and the archive by checksum, with the changelog's section for the version as its notes. The image and release.env are signed with Sigstore (keyless: the
@@ -79,6 +79,9 @@ jobs:
       id-token: write   # Sigstore's keyless signing: this workflow's identity
     env:
       IMAGE: ghcr.io/quirecms/server
+      # The platforms the image is built, run and scanned for, comma-separated. x86_64 only while Alpine
+      # publishes no arm64 packages with the fixes the scan asks for; linux/arm64 goes back in with them.
+      PLATFORMS: linux/amd64
     steps:
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -170,7 +173,7 @@ jobs:
         with:
           context: .
           target: server
-          platforms: linux/amd64,linux/arm64
+          platforms: ${{ env.PLATFORMS }}
           pull: true
           outputs: type=image,name=${{ env.IMAGE }},push-by-digest=true,name-canonical=true,push=true
           build-args: QUIRE_SERVER_VERSION=${{ steps.version.outputs.version }}
@@ -194,7 +197,7 @@ jobs:
         with:
           context: .github
           file: .github/promote.Dockerfile
-          platforms: linux/amd64,linux/arm64
+          platforms: ${{ env.PLATFORMS }}
           outputs: type=image,name=${{ env.IMAGE }},push-by-digest=true,name-canonical=true,push=true
           build-args: |
             TESTED=${{ env.IMAGE }}@${{ steps.source.outputs.digest }}
@@ -224,6 +227,16 @@ jobs:
           printf '%s\n' "$digest" | grep -Eq '^sha256:[0-9a-f]{64}$' || { echo "::error::No image digest: \"$digest\"."; exit 1; }
           echo "digest=$digest" >> "$GITHUB_OUTPUT"
 
+      - name: An index of exactly its platforms
+        # A server on another processor must have its update stop where it gets the image, before it
+        # changes anything: its docker pull refuses an index without its platform, but pulls a plain image
+        # for another one (the attestations below make the index; this holds them to it)
+        env:
+          DIGEST: ${{ steps.digest.outputs.digest }}
+        run: |
+          docker buildx imagetools inspect --raw "$IMAGE@$DIGEST" > "$RUNNER_TEMP/index.json"
+          .github/release-platforms.sh "$PLATFORMS" < "$RUNNER_TEMP/index.json"
+
       - name: It runs, and says it's this release
         # As an update checks it (the first line of "server:version"), on each platform: an image that
         # says another version is never signed (v0.7.0's said 0.7.0-rc.2, and every update to it was
@@ -232,7 +245,7 @@ jobs:
           VERSION: ${{ steps.version.outputs.version }}
           DIGEST: ${{ steps.digest.outputs.digest }}
         run: |
-          for platform in linux/amd64 linux/arm64; do
+          for platform in $(printf '%s' "$PLATFORMS" | tr ',' ' '); do
             docker pull --quiet --platform "$platform" "$IMAGE@$DIGEST" > /dev/null
             out=$(docker run --rm --platform "$platform" --network none "$IMAGE@$DIGEST" bin/console server:version)
             said=$(printf '%s\n' "$out" | head -n 1)
@@ -244,12 +257,11 @@ jobs:
       - name: No known flaw with a fix in its packages
         # Before it's signed: an image that fails here is never installed (servers check the signature).
         # A candidate's image again too: a flaw found since it was tested goes through a new candidate.
-        # Each platform: the scanner reads only one, the runner's (amd64) unless told, and arm64 servers
-        # run the other.
+        # Each platform: the scanner reads only one, the runner's (amd64) unless told.
         env:
           DIGEST: ${{ steps.digest.outputs.digest }}
         run: |
-          for platform in linux/amd64 linux/arm64; do
+          for platform in $(printf '%s' "$PLATFORMS" | tr ',' ' '); do
             echo "== $platform"
             docker run --rm aquasec/trivy:0.58.1@sha256:ab70a02200597efa04748f210f793936eb647cbcdb0ea69cc30b226d6f5a22c7 image --quiet --platform "$platform" --pkg-types os --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 "$IMAGE@$DIGEST"
           done
