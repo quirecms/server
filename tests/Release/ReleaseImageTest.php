@@ -150,6 +150,8 @@ final class ReleaseImageTest extends TestCase
         self::assertSame(2, substr_count($workflow, 'platforms: ${{ env.PLATFORMS }}'), 'Built and promoted for the same platforms.');
         self::assertSame(2, substr_count($workflow, 'for platform in $(printf \'%s\' "$PLATFORMS" | tr \',\' \' \'); do'), 'Run and scanned on each of them.');
         self::assertDoesNotMatchRegularExpression('#linux/arm64#', (string) preg_replace('/^\s*#.*$/m', '', $workflow), 'No platform named outside PLATFORMS.');
+        self::assertStringContainsString('.github/release-platforms.sh "$PLATFORMS" < "$RUNNER_TEMP/index.json"', $workflow, 'An index of exactly its platforms, so an update on another processor stops at its pull.');
+        self::assertSame(2, substr_count($workflow, "          provenance: mode=max\n          sbom: true\n"), 'Built and promoted with attestations: they make the image an index.');
         self::assertMatchesRegularExpression('#^      PLATFORMS: linux/amd64$#m', $workflow, 'x86_64 only until Alpine publishes arm64 fixes; install.sh refuses arm64 meanwhile.');
     }
 

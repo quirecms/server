@@ -227,6 +227,16 @@ jobs:
           printf '%s\n' "$digest" | grep -Eq '^sha256:[0-9a-f]{64}$' || { echo "::error::No image digest: \"$digest\"."; exit 1; }
           echo "digest=$digest" >> "$GITHUB_OUTPUT"
 
+      - name: An index of exactly its platforms
+        # A server on another processor must have its update stop where it gets the image, before it
+        # changes anything: its docker pull refuses an index without its platform, but pulls a plain image
+        # for another one (the attestations below make the index; this holds them to it)
+        env:
+          DIGEST: ${{ steps.digest.outputs.digest }}
+        run: |
+          docker buildx imagetools inspect --raw "$IMAGE@$DIGEST" > "$RUNNER_TEMP/index.json"
+          .github/release-platforms.sh "$PLATFORMS" < "$RUNNER_TEMP/index.json"
+
       - name: It runs, and says it's this release
         # As an update checks it (the first line of "server:version"), on each platform: an image that
         # says another version is never signed (v0.7.0's said 0.7.0-rc.2, and every update to it was
