@@ -4,6 +4,18 @@ All notable changes to Quire Server. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-12-18
+
+The Docker gate moves to YorvoGate 0.5.3, a security release, and serves its health and metrics to one host group; a site's services may no longer set their own hostname. It updates a server on 0.6.0 or later.
+
+### Updating
+
+- **Check first that no site's compose file sets `hostname` or `domainname`:** `grep -nE '^\s+(hostname|domainname):' /srv/quire/sites/*/compose*.y*ml`. A site that does is refused the next time the server builds or starts it, until the line is removed.
+- **From 0.6.0 or later:** `quire-server update --to=0.9.0`, in a quiet hour. The Docker gate and the shared PostgreSQL start again on their new images: sites keep answering, but those on the shared database answer with errors until it's back.
+- **The gate's monitoring socket is optional.** Nothing changes until a group with ID 59990 (or `QUIRE_SERVER_GATE_MONITOR_GID`'s) exists; until then `quire-server up` says so as a warning.
+- **`quire-server update --undo` back to 0.8.0** gives the server YorvoGate 0.5.0 again, which reads the same state file and keeps every site's scope. It's a way back from a broken update, not a place to stay: 0.5.0 has the flaws this release fixes. The end-to-end tests undo an update to 0.8.0 and run a site on it.
+- **From 0.5 or older:** update to 0.6.1 first (`quire-server update --to=0.6.1`), then to 0.9.0.
+
 ### Added
 
 - **The Docker gate's health and metrics, for the machine's monitoring.** `/healthz`, `/readyz` and `/metrics` (Prometheus's format) are answered on `/run/quire-gate/admin/admin.sock`, GET only and naming no site, to root and to the members of one group: ID 59990 unless `QUIRE_SERVER_GATE_MONITOR_GID` in `server.env` sets another. Make the group (`groupadd --gid 59990 gate-monitor`) and add your monitoring's user to it; each start's log says who may read the socket (`quire-server logs host-setup`), and `quire-server up` warns when no group has the ID or it isn't `gate-monitor`'s. `quire-server up` and `update` refuse an ID that isn't one, which the gate wouldn't start with. See "Monitoring the Docker gate" in the README.
@@ -23,9 +35,8 @@ All notable changes to Quire Server. The format follows [Keep a Changelog](https
 
 ### Security
 
-- **The Docker gate is YorvoGate 0.5.3** (from 0.5.2), pinned by digest and checked against its release workflow's signature for its tag. It's a security release of the gate; its own release notes say what it fixes. Nothing in the gate's configuration changes, and the end-to-end tests run every part of a site's life through it.
 - **Symfony 8.1.15** (from 8.1.12), with its components at their fixed releases: it fixes flaws published on 2026-12-16 in the HTTP client, request handling, routing, mail and the cache, among them requests whose crafted multipart bodies point uploaded files at any server file, and proxies' credentials sent to HTTPS servers.
-- **The Docker gate is YorvoGate 0.5.2** (from 0.5.0), pinned by digest and checked against its release workflow's signature for its tag. Like 0.5.1, it fixes two flaws in 0.5.0 and earlier ([GHSA-4qjq-q5mg-84g8](https://github.com/yorvolabs/yorvogate/security/advisories/GHSA-4qjq-q5mg-84g8)): an image archive with a link or special entry is now refused (`load.invalid`), and an object or image that another site's owner label also marks belongs to no site (`scope.object-not-own`). Sites' builds aren't affected: BuildKit writes neither. 0.5.2 also leaves out of image lists an image that Docker describes in over 1 MiB, and refuses to create a container, network or volume from a body over 4 MiB. A site's build and deploy, as the end-to-end tests run them, pass under both limits. No configuration or state file changed, so an undo back to 0.5.0 keeps everything. It's built with Go 1.27.5, which fixes standard-library flaws on paths the gate uses.
+- **The Docker gate is YorvoGate 0.5.3** (from 0.5.0), pinned by digest and checked against its release workflow's signature for its tag. Like 0.5.1 and 0.5.2, it fixes two flaws in 0.5.0 and earlier ([GHSA-4qjq-q5mg-84g8](https://github.com/yorvolabs/yorvogate/security/advisories/GHSA-4qjq-q5mg-84g8)): an image archive with a link or special entry is now refused (`load.invalid`), and an object or image that another site's owner label also marks belongs to no site (`scope.object-not-own`). Sites' builds aren't affected: BuildKit writes neither. It leaves out of image lists an image that Docker describes in over 1 MiB, and refuses to create a container, network or volume from a body over 4 MiB; a site's build and deploy, as the end-to-end tests run them, pass under both limits. 0.5.3 is a security release: it refuses two more kinds of request from a site (`policy.network` and `scope.container-host-access`); see its release notes. It's built with Go 1.27.5, which fixes standard-library flaws on paths the gate uses. No configuration change is needed.
 
 ## [0.8.0] - 2026-12-05
 
