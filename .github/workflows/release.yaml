@@ -244,13 +244,16 @@ jobs:
         env:
           VERSION: ${{ steps.version.outputs.version }}
           DIGEST: ${{ steps.digest.outputs.digest }}
+          # Its label on the platform: imagetools gives an image of several platforms as a map keyed by
+          # platform, and one of a single platform as that image alone (with its own os and architecture)
+          LABEL: (if has($platform) then .[$platform] else select(.os + "/" + .architecture == $platform) end).config.Labels["org.opencontainers.image.version"]
         run: |
           for platform in $(printf '%s' "$PLATFORMS" | tr ',' ' '); do
             docker pull --quiet --platform "$platform" "$IMAGE@$DIGEST" > /dev/null
             out=$(docker run --rm --platform "$platform" --network none "$IMAGE@$DIGEST" bin/console server:version)
             said=$(printf '%s\n' "$out" | head -n 1)
             [ "$said" = "Quire Server $VERSION" ] || { echo "::error::On $platform, the image says \"$said\", not Quire Server $VERSION: an update to it would be refused."; exit 1; }
-            label=$(docker buildx imagetools inspect "$IMAGE@$DIGEST" --format '{{json .Image}}' | jq -r --arg platform "$platform" '.[$platform].config.Labels["org.opencontainers.image.version"]')
+            label=$(docker buildx imagetools inspect "$IMAGE@$DIGEST" --format '{{json .Image}}' | jq -r --arg platform "$platform" "$LABEL")
             [ "$label" = "$VERSION" ] || { echo "::error::On $platform, the image's version label is \"$label\", not $VERSION."; exit 1; }
           done
 

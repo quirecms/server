@@ -155,6 +155,28 @@ final class ReleaseImageTest extends TestCase
         self::assertMatchesRegularExpression('#^      PLATFORMS: linux/amd64$#m', $workflow, 'x86_64 only until Alpine publishes arm64 fixes; install.sh refuses arm64 meanwhile.');
     }
 
+    public function testTheVersionLabelIsReadForOneOrSeveralPlatforms(): void
+    {
+        $workflow = (string) file_get_contents(\dirname(__DIR__, 2).'/.github/workflows/release.yaml');
+        self::assertSame(1, preg_match('/^          LABEL: (.+)$/m', $workflow, $m), 'The label\'s jq program is in the workflow.');
+        self::assertStringContainsString('jq -r --arg platform "$platform" "$LABEL")', $workflow);
+
+        // imagetools' real answers ({{json .Image}}), cut to what the program reads: 0.9.0-rc.2's, for
+        // linux/amd64 alone, is the image itself; 0.8.0's, for two platforms, a map keyed by platform
+        $label = static function (string $fixture, string $platform) use ($m): string {
+            $jq = new Process(['jq', '-r', '--arg', 'platform', $platform, $m[1], __DIR__.'/Fixtures/'.$fixture]);
+            $jq->run();
+            self::assertSame(0, $jq->getExitCode(), $jq->getErrorOutput());
+
+            return trim($jq->getOutput());
+        };
+
+        self::assertSame('0.9.0-rc.2', $label('image-one-platform.json', 'linux/amd64'));
+        self::assertSame('', $label('image-one-platform.json', 'linux/arm64'), 'Not a platform the image is for: no label, and the release stops.');
+        self::assertSame('0.8.0', $label('image-two-platforms.json', 'linux/amd64'));
+        self::assertSame('0.8.0', $label('image-two-platforms.json', 'linux/arm64'));
+    }
+
     private function refused(): string
     {
         $run = $this->run_('0.7.0');

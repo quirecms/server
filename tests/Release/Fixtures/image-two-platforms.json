@@ -1,0 +1,30 @@
+{
+  "linux/amd64": {
+    "architecture": "amd64",
+    "os": "linux",
+    "config": {
+      "Labels": {
+        "org.opencontainers.image.description": "Quire Server's agent: many Quire sites on one machine, behind one front door.",
+        "org.opencontainers.image.licenses": "MIT",
+        "org.opencontainers.image.source": "https://github.com/quirecms/server",
+        "org.opencontainers.image.title": "Quire Server",
+        "org.opencontainers.image.vendor": "YorvoLabs",
+        "org.opencontainers.image.version": "0.8.0"
+      }
+    }
+  },
+  "linux/arm64": {
+    "architecture": "arm64",
+    "os": "linux",
+    "config": {
+      "Labels": {
+        "org.opencontainers.image.description": "Quire Server's agent: many Quire sites on one machine, behind one front door.",
+        "org.opencontainers.image.licenses": "MIT",
+        "org.opencontainers.image.source": "https://github.com/quirecms/server",
+        "org.opencontainers.image.title": "Quire Server",
+        "org.opencontainers.image.vendor": "YorvoLabs",
+        "org.opencontainers.image.version": "0.8.0"
+      }
+    }
+  }
+}
