@@ -12,7 +12,7 @@ FROM ghcr.io/sigstore/cosign/cosign:v3.1.6@sha256:7d08ec40d6f6fd9ced81a498c367ee
 FROM restic/restic:0.20.0@sha256:93999df80d4ac6cb148e82d2ef1fe6a81996f17ff535e772723538211b31555a AS restic
 # The Docker gate, for the tests only (they check the scopes the agent writes with the gate itself);
 # the server runs its image (compose.yaml), the same digest (a test keeps them equal).
-FROM ghcr.io/yorvolabs/yorvogate:0.5.2@sha256:7cd0c33e38e1a8b4e9e26882abaf26f86e12eded44912bce8aa0767c5d76e9af AS yorvogate
+FROM ghcr.io/yorvolabs/yorvogate:0.5.3@sha256:84bcf49c1cf1b02c60cc57cda9ba3434fac3253b7b096f264c0914225e471cab AS yorvogate
 FROM mlocati/php-extension-installer:2.13@sha256:584fcc217b94a10187367552f6571cd8680ee4bf22bd752f1087a7d55e35e7de AS php_extension_installer
 
 FROM php:8.5-cli-alpine@sha256:b9d7db51a2b83c41420ba04de0b90e6078d4b6440e5cc480fc4dc51b18e0b6db AS agent
