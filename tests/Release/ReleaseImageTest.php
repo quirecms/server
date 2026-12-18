@@ -146,7 +146,11 @@ final class ReleaseImageTest extends TestCase
         self::assertStringContainsString('.github/release-image.sh "$VERSION" "$GITHUB_SHA" "$IMAGE"', $workflow);
         self::assertStringContainsString("if: steps.source.outputs.mode == 'build'", $workflow, 'Built only when there\'s no candidate to promote.');
         self::assertMatchesRegularExpression('#aquasec/trivy:[0-9.]+@sha256:[0-9a-f]{64} image --quiet --platform "\$platform" #', $workflow, 'The scanner by digest, for each platform.');
-        self::assertStringContainsString('for platform in linux/amd64 linux/arm64; do'."\n".'            echo "== $platform"', $workflow);
+        self::assertStringContainsString('for platform in $(printf \'%s\' "$PLATFORMS" | tr \',\' \' \'); do'."\n".'            echo "== $platform"', $workflow, 'Every platform built is scanned.');
+        self::assertSame(2, substr_count($workflow, 'platforms: ${{ env.PLATFORMS }}'), 'Built and promoted for the same platforms.');
+        self::assertSame(2, substr_count($workflow, 'for platform in $(printf \'%s\' "$PLATFORMS" | tr \',\' \' \'); do'), 'Run and scanned on each of them.');
+        self::assertDoesNotMatchRegularExpression('#linux/arm64#', (string) preg_replace('/^\s*#.*$/m', '', $workflow), 'No platform named outside PLATFORMS.');
+        self::assertMatchesRegularExpression('#^      PLATFORMS: linux/amd64$#m', $workflow, 'x86_64 only until Alpine publishes arm64 fixes; install.sh refuses arm64 meanwhile.');
     }
 
     private function refused(): string

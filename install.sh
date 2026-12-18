@@ -89,14 +89,20 @@ random_hex() {
 	printf '%s' "$hex"
 }
 
+# The processors this release's image is built for (the release workflow's PLATFORMS)
+check_processor() {
+	case "$(uname -m)" in
+		x86_64) ;;
+		aarch64 | arm64) die "This release runs on x86_64 only, and this machine is arm64: arm64 comes back in a later release." ;;
+		*) die "This machine's processor ($(uname -m)) isn't supported: x86_64." ;;
+	esac
+}
+
 check_machine() {
 	say 'Checking the machine'
 	[ "$(id -u)" -eq 0 ] || die 'Run it as root, e.g. "sudo sh install.sh".'
 	[ "$(uname -s)" = Linux ] || die 'Quire Server runs on Linux.'
-	case "$(uname -m)" in
-		x86_64 | aarch64 | arm64) ;;
-		*) die "This machine's processor ($(uname -m)) isn't supported: x86_64 or arm64." ;;
-	esac
+	check_processor
 
 	memory=$(awk '/^MemTotal:/ { print int($2 / 1024) }' /proc/meminfo 2>/dev/null || echo 0)
 	if [ "$memory" -lt 1800 ]; then warn "This machine has ${memory} MB of memory: 2 GB is the least for the server and a site."; fi
