@@ -24,6 +24,8 @@ ok() { printf '  ok    %s\n' "$*"; }
 fail() { printf '  FAIL  %s\n' "$*"; failures=$((failures + 1)); }
 check() { what=$1; shift; if "$@"; then ok "$what"; else fail "$what"; fi; }
 site() { curl -sk --max-time 30 --resolve jane.test:443:127.0.0.1 "$@" https://jane.test/; }
+# $1: a pattern; $2: a file that has something in it, but not that
+lacks() { [ -s "$2" ] && ! grep -Eiq "$1" "$2"; }
 env_of() { sed -n "s/^$2=//p" "$logs/$1.env" | head -n 1; }
 stop() { [ -z "$probes" ] || kill "$probes" 2>/dev/null || true; }
 trap stop EXIT
@@ -75,10 +77,17 @@ runs() {
 	docker ps --format '  {{.Names}} {{.Image}} {{.Status}}'
 	gate=$(docker inspect --format '{{.Config.Image}}' quire-server-gate-1)
 	check "the Docker gate is ${2}" sh -c "printf '%s' '$gate' | grep -qF 'yorvogate:${2}@sha256:'"
-	check 'no container of the server is unhealthy or restarting' sh -c "! docker ps -a --filter name=quire-server- --format '{{.Status}}' | grep -Eiq 'unhealthy|restarting'"
-	quire-server status >"$logs/status-$1.log" 2>&1 || true
+	# Both read first: a command that fails or says nothing must not pass for one with nothing to report
+	status=0
+	docker ps -a --filter name=quire-server- --format '{{.Names}} {{.Status}}' >"$logs/containers-$1.log" || status=$?
+	check 'its containers are listed' [ "$status" = 0 ]
+	check 'no container of the server is unhealthy or restarting' lacks 'unhealthy|restarting' "$logs/containers-$1.log"
+	status=0
+	quire-server status >"$logs/status-$1.log" 2>&1 || status=$?
 	sed 's/^/    /' "$logs/status-$1.log"
-	check 'it runs its release'\''s files' sh -c "! grep -Eq 'differ from its release|runs with other files' '$logs/status-$1.log'"
+	check 'its status is told' [ "$status" = 0 ]
+	check 'with whether there are problems' grep -Eq 'No problems|problems? needs? you' "$logs/status-$1.log"
+	check 'it runs its release'\''s files' lacks 'differ from its release|runs with other files' "$logs/status-$1.log"
 }
 
 monitoring() {

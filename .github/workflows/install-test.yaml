@@ -6,8 +6,8 @@ name: Install on arm64
 # end runs on x86_64 only. It runs after each release, on a change to the test itself (with the latest
 # release), and by hand. Nothing waits for it: the release is out already.
 #
-# Failed: the release did something wrong. Cancelled: a part wasn't tested, as none of its machines could
-# be used; run it again.
+# Failed in "Test the release": the release did something wrong; anywhere else, the machine or GitHub did.
+# Cancelled: a part wasn't tested, as none of its machines could be used; run it again.
 on:
   workflow_run:
     workflows: [Release]
@@ -163,7 +163,8 @@ jobs:
           [ "$status" = 3 ] || exit "$status"
           echo "::warning::A part wasn't tested on any machine: the run is cancelled. Run it again."
           gh run cancel "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY"
-          # Until the cancellation arrives; without it, the run fails rather than pass
+          # Until the cancellation arrives; without it, the run fails rather than pass (also on a pull request
+          # from a fork, whose token may not cancel)
           sleep 300
           exit 1
         env:
