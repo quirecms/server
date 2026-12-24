@@ -63,10 +63,11 @@ final class ReleaseCheckTest extends RegistryTestCase
     {
         $this->releases = [$this->release('0.3.0', contract: 3), $this->release('0.1.1')];
         $check = $this->check('v0.1.1', 'v0.3.0');
+        $blocked = $check['blocked'][0] ?? '';
 
         self::assertFalse($check['vouched']);
-        self::assertStringContainsString('server contract 3', $check['blocked'][0] ?? '');
-        self::assertStringContainsString('quire-server update', $check['blocked'][0] ?? '');
+        self::assertStringContainsString('server contract 3', $blocked);
+        self::assertStringContainsString('quire-server update', $blocked);
     }
 
     public function testANewerPostgresqlIsRefusedForSitesOnTheServers(): void

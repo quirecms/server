@@ -875,8 +875,9 @@ final class SiteUpdaterTest extends RegistryTestCase
         });
 
         self::assertSame(Site::FAILED, $this->registry->get($this->name)?->status);
-        self::assertStringContainsString('left stopped', $outcomes['jane'] ?? '');
-        self::assertStringContainsString($backup, $outcomes['jane'] ?? '', 'The backup it was restoring, for a person.');
+        $outcome = $outcomes['jane'] ?? '';
+        self::assertStringContainsString('left stopped', $outcome);
+        self::assertStringContainsString($backup, $outcome, 'The backup it was restoring, for a person.');
         self::assertSame([], array_values(array_filter($this->runner->keys(), static fn (string $key): bool => \in_array($key, ['docker compose up', 'docker compose run', 'docker compose exec'], true))), 'Never started on a database half restored.');
         self::assertFileExists($this->restoreRecord(), 'Kept, for whoever looks at it.');
         $operation = $this->operations->latest()[0];
