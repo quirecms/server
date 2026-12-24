@@ -79,9 +79,9 @@ jobs:
       id-token: write   # Sigstore's keyless signing: this workflow's identity
     env:
       IMAGE: ghcr.io/quirecms/server
-      # The platforms the image is built, run and scanned for, comma-separated. x86_64 only while Alpine
-      # publishes no arm64 packages with the fixes the scan asks for; linux/arm64 goes back in with them.
-      PLATFORMS: linux/amd64
+      # The platforms the image is built, run and scanned for, comma-separated; install.sh accepts the
+      # machines of these platforms only (check_processor)
+      PLATFORMS: linux/amd64,linux/arm64
     steps:
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -246,7 +246,7 @@ jobs:
           DIGEST: ${{ steps.digest.outputs.digest }}
           # Its label on the platform: imagetools gives an image of several platforms as a map keyed by
           # platform, and one of a single platform as that image alone (with its own os and architecture)
-          LABEL: (if has($platform) then .[$platform] else select(.os + "/" + .architecture == $platform) end).config.Labels["org.opencontainers.image.version"]
+          LABEL: '(if has($platform) then .[$platform] else select(.os + "/" + .architecture == $platform) end).config.Labels["org.opencontainers.image.version"]'
         run: |
           for platform in $(printf '%s' "$PLATFORMS" | tr ',' ' '); do
             docker pull --quiet --platform "$platform" "$IMAGE@$DIGEST" > /dev/null
@@ -260,7 +260,8 @@ jobs:
       - name: No known flaw with a fix in its packages
         # Before it's signed: an image that fails here is never installed (servers check the signature).
         # A candidate's image again too: a flaw found since it was tested goes through a new candidate.
-        # Each platform: the scanner reads only one, the runner's (amd64) unless told.
+        # Each platform: the scanner reads only one, the runner's (amd64) unless told, and
+        # arm64 servers run the other.
         env:
           DIGEST: ${{ steps.digest.outputs.digest }}
         run: |

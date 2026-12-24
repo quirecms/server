@@ -92,9 +92,8 @@ random_hex() {
 # The processors this release's image is built for (the release workflow's PLATFORMS)
 check_processor() {
 	case "$(uname -m)" in
-		x86_64) ;;
-		aarch64 | arm64) die "This release runs on x86_64 only, and this machine is arm64: arm64 comes back in a later release." ;;
-		*) die "This machine's processor ($(uname -m)) isn't supported: x86_64." ;;
+		x86_64 | aarch64 | arm64) ;;
+		*) die "This machine's processor ($(uname -m)) isn't supported: x86_64 or arm64." ;;
 	esac
 }
 

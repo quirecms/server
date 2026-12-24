@@ -80,7 +80,7 @@ Once sites have their addresses, they keep them. Setting `QUIRE_SERVER_SITE_NETW
 
 ### Supported systems
 
-Quire Server is tested on **Ubuntu 26.04 LTS**, and runs on it and on later LTS releases (28.04, …), on x86_64 (0.8.0 and earlier on arm64 too; arm64 comes back in a later release). The installer refuses other systems:
+Quire Server is tested on **Ubuntu 26.04 LTS**, and runs on it and on later LTS releases (28.04, …), on x86_64 and arm64. The installer refuses other systems:
 
 - **Ubuntu's interim releases** (26.10, …) get nine months of security updates: too short for a server.
 - **Other distributions, Debian included:** the Docker gate's builders rely on Ubuntu's AppArmor profile and its restriction on user namespaces, and the server's tests run on Ubuntu only. Another system could run it, but nothing checks that it's as safe there.
@@ -91,7 +91,7 @@ Quire Server is tested on **Ubuntu 26.04 LTS**, and runs on it and on later LTS 
 
 Each release ([GitHub releases](https://github.com/quirecms/server/releases)) has its notes, its version's section of [CHANGELOG.md](CHANGELOG.md) (what changed, and what to do when updating), and:
 
-- **the agent's image,** `ghcr.io/quirecms/server:<version>`, for x86_64 (up to 0.8.0, arm64 too), with its SBOM and build provenance, signed with Sigstore by the release workflow (keyless: no key to steal; the signature is in a public transparency log);
+- **the agent's image,** `ghcr.io/quirecms/server:<version>`, for x86_64 and arm64, with its SBOM and build provenance, signed with Sigstore by the release workflow (keyless: no key to steal; the signature is in a public transparency log);
 - **`release.env`,** naming the image by digest and the files by checksum, signed the same way, with `release.env.sigstore.json`;
 - **the server's files** (`quire-server-<version>.tar.gz`) and **`install.sh`** (installing that version, with its own signature).
 
