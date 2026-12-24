@@ -63,12 +63,9 @@ final class InstallScriptTest extends TestCase
         self::assertSame([], array_values($others), 'Each download is tried again when GitHub fails for a moment.');
     }
 
-    /**
-     * Functions of install.sh, as they are there.
-     */
-    public function testOnlyX86ProcessorsAreAccepted(): void
+    public function testOnlyTheReleasesProcessorsAreAccepted(): void
     {
-        foreach (['x86_64' => [0, ''], 'aarch64' => [1, 'This release runs on x86_64 only, and this machine is arm64'], 'arm64' => [1, 'This release runs on x86_64 only'], 'riscv64' => [1, 'This machine\'s processor (riscv64) isn\'t supported: x86_64.']] as $machine => [$exit, $error]) {
+        foreach (['x86_64' => [0, ''], 'aarch64' => [0, ''], 'arm64' => [0, ''], 'riscv64' => [1, 'This machine\'s processor (riscv64) isn\'t supported: x86_64 or arm64.']] as $machine => [$exit, $error]) {
             $stubs = sys_get_temp_dir().'/install-script-'.bin2hex(random_bytes(4));
             mkdir($stubs);
             file_put_contents($stubs.'/uname', "#!/bin/sh\necho {$machine}\n");
@@ -87,6 +84,9 @@ final class InstallScriptTest extends TestCase
         }
     }
 
+    /**
+     * Functions of install.sh, as they are there.
+     */
     private function functions(string ...$names): string
     {
         $script = (string) file_get_contents(__DIR__.'/../install.sh');

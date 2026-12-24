@@ -149,16 +149,16 @@ final class ReleaseImageTest extends TestCase
         self::assertStringContainsString('for platform in $(printf \'%s\' "$PLATFORMS" | tr \',\' \' \'); do'."\n".'            echo "== $platform"', $workflow, 'Every platform built is scanned.');
         self::assertSame(2, substr_count($workflow, 'platforms: ${{ env.PLATFORMS }}'), 'Built and promoted for the same platforms.');
         self::assertSame(2, substr_count($workflow, 'for platform in $(printf \'%s\' "$PLATFORMS" | tr \',\' \' \'); do'), 'Run and scanned on each of them.');
-        self::assertDoesNotMatchRegularExpression('#linux/arm64#', (string) preg_replace('/^\s*#.*$/m', '', $workflow), 'No platform named outside PLATFORMS.');
+        self::assertDoesNotMatchRegularExpression('#linux/arm64#', (string) preg_replace('/^\s*(#|PLATFORMS:).*$/m', '', $workflow), 'No platform named outside PLATFORMS.');
         self::assertStringContainsString('.github/release-platforms.sh "$PLATFORMS" < "$RUNNER_TEMP/index.json"', $workflow, 'An index of exactly its platforms, so an update on another processor stops at its pull.');
         self::assertSame(2, substr_count($workflow, "          provenance: mode=max\n          sbom: true\n"), 'Built and promoted with attestations: they make the image an index.');
-        self::assertMatchesRegularExpression('#^      PLATFORMS: linux/amd64$#m', $workflow, 'x86_64 only until Alpine publishes arm64 fixes; install.sh refuses arm64 meanwhile.');
+        self::assertMatchesRegularExpression('#^      PLATFORMS: linux/amd64,linux/arm64$#m', $workflow, 'The machines install.sh accepts: x86_64 and arm64.');
     }
 
     public function testTheVersionLabelIsReadForOneOrSeveralPlatforms(): void
     {
         $workflow = (string) file_get_contents(\dirname(__DIR__, 2).'/.github/workflows/release.yaml');
-        self::assertSame(1, preg_match('/^          LABEL: (.+)$/m', $workflow, $m), 'The label\'s jq program is in the workflow.');
+        self::assertSame(1, preg_match('/^          LABEL: \'(.+)\'$/m', $workflow, $m), 'The label\'s jq program is in the workflow.');
         self::assertStringContainsString('jq -r --arg platform "$platform" "$LABEL")', $workflow);
 
         // imagetools' real answers ({{json .Image}}), cut to what the program reads: 0.9.0-rc.2's, for
