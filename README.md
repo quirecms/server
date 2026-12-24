@@ -458,7 +458,7 @@ E2E_ONLY=release tests/e2e/run.sh                        # this install.sh insta
 E2E_ONLY=update tests/e2e/run.sh quire-server-agent:test # this checkout updates itself to a release
 ```
 
-CI runs the eight parts (`adopt`, `sites`, `git`, `release`, `update`, `backups`, `database`, `links`) in parallel, on clean machines, and every night (what isn't pinned changes: Quire's releases, its runtime images, Sigstore). How to contribute: [CONTRIBUTING.md](CONTRIBUTING.md).
+CI runs the eight parts (`adopt`, `sites`, `git`, `release`, `update`, `backups`, `database`, `links`) in parallel, on clean machines, and every night (what isn't pinned changes: Quire's releases, its runtime images, Sigstore). It runs on x86_64; on arm64, each published release is installed and updated to on GitHub's machines (`tests/install/run.sh`). How to contribute: [CONTRIBUTING.md](CONTRIBUTING.md).
 
 Sites are found and managed through the contract every Quire site keeps (`Quire\Runtime\ServerContract`, [docs](https://github.com/quirecms/framework/blob/main/docs/docker.md#tools-that-manage-sites)): Quire Server uses no Quire code of its own.
 

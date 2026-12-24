@@ -1,0 +1,172 @@
+---
+name: Install on arm64
+
+# A published release on GitHub's arm64 machines, as an owner would run it: installed on a machine without
+# Docker, and updated to by the release before it, undone and updated again (tests/install/run.sh). End to
+# end runs on x86_64 only. It runs after each release, on a change to the test itself (with the latest
+# release), and by hand. Nothing waits for it: the release is out already.
+#
+# Failed: the release did something wrong. Cancelled: a part wasn't tested, as none of its machines could
+# be used; run it again.
+on:
+  workflow_run:
+    workflows: [Release]
+    types: [completed]
+  pull_request:
+    paths:
+      - '.github/workflows/install-test.yaml'
+      - '.github/install-test-*.sh'
+      - 'tests/install/**'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: The release's tag (v1.2.3); empty for the latest release
+        type: string
+        default: ''
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.workflow_run.head_branch || inputs.tag || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  releases:
+    name: Which releases
+    if: >-
+      github.event_name != 'workflow_run'
+      || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    outputs:
+      from: ${{ steps.releases.outputs.from }}
+      to: ${{ steps.releases.outputs.to }}
+      from-gate: ${{ steps.gates.outputs.from }}
+      to-gate: ${{ steps.gates.outputs.to }}
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: The release, and the one before it
+        id: releases
+        run: .github/install-test-releases.sh "$TAG" | tee -a "$GITHUB_OUTPUT"
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.workflow_run.head_branch || inputs.tag }}
+      - name: The Docker gate each of them runs
+        id: gates
+        run: |
+          for name in from to; do
+            [ "$name" = from ] && version=$FROM || version=$TO
+            mkdir "$RUNNER_TEMP/$name"
+            git archive "v$version" Dockerfile compose.yaml | tar -x -C "$RUNNER_TEMP/$name"
+            .github/release-pins.sh "$RUNNER_TEMP/$name" | sed "s/^yorvogate=/$name=/" | tee -a "$GITHUB_OUTPUT"
+          done
+        shell: bash
+        env:
+          FROM: ${{ steps.releases.outputs.from }}
+          TO: ${{ steps.releases.outputs.to }}
+
+  install:
+    name: ${{ matrix.part }} (${{ matrix.machine }})
+    needs: releases
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [Update, Fresh install]
+        # Some machines can't be used (the ports' step says why): three for each part
+        machine: [1, 2, 3]
+    runs-on: ubuntu-26.04-arm
+    timeout-minutes: 50
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # Some of GitHub's machines run a proxy of GitHub's own on port 443, which the front door needs. It's
+      # left alone: such a machine tests nothing, and the verdict doesn't count it.
+      - name: Whether ports 80 and 443 are free
+        id: ports
+        run: |
+          listening=$(sudo ss -Hltnp)
+          holders=$(printf '%s\n' "$listening" | awk '$4 ~ /:(80|443)$/')
+          if [ -z "$holders" ]; then echo 'free=yes' >> "$GITHUB_OUTPUT"; exit 0; fi
+          echo "$holders"
+          echo "::warning::NOT TESTED on this machine: something of GitHub's holds the front door's ports."
+      - name: As it came
+        if: steps.ports.outputs.free == 'yes'
+        run: |
+          uname -a
+          df -h /
+          docker version --format 'Docker {{.Server.Version}}' || true
+          dpkg-query -W -f '${Package} ${Version}\n' | grep -Ei 'docker|moby|containerd|runc|buildx' || true
+          sysctl kernel.apparmor_restrict_unprivileged_userns || true
+      # The installer has Docker to install, as on a new machine
+      - name: Without Docker, with Ubuntu's restriction on user namespaces
+        if: steps.ports.outputs.free == 'yes'
+        run: |
+          sudo systemctl stop docker.socket docker containerd || true
+          packages=$(dpkg-query -W -f '${Package}\n' | grep -E '^(docker|moby|containerd|runc)' || true)
+          [ -z "$packages" ] || sudo DEBIAN_FRONTEND=noninteractive apt-get purge -y $packages
+          sudo rm -rf /var/lib/docker /var/lib/containerd /etc/docker /run/docker /run/docker.sock /run/containerd \
+            /etc/apt/sources.list.d/*docker* /etc/apt/keyrings/docker* /usr/libexec/docker /usr/local/lib/docker /usr/local/libexec/docker
+          sudo rm -rf /root/.docker "$HOME/.docker"
+          for command in docker docker-compose dockerd containerd; do
+            path=$(command -v "$command" || true)
+            [ -z "$path" ] || sudo rm -f "$path"
+          done
+          sudo ip link delete docker0 2>/dev/null || true
+          # Room for builds: tools of the runner's the test doesn't use
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/share/swift
+          # Ubuntu's own default
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=1
+          df -h /
+      # The verdict looks for this step by its name
+      - name: Test the release
+        if: steps.ports.outputs.free == 'yes'
+        timeout-minutes: 40
+        # The gates named one by one: Ubuntu's sudo doesn't keep the environment
+        run: |
+          if [ "$PART" = Update ]; then set -- update "$FROM" "$TO"; else set -- fresh "$TO"; fi
+          sudo env "FROM_GATE=$FROM_GATE" "TO_GATE=$TO_GATE" sh tests/install/run.sh "$@"
+        env:
+          PART: ${{ matrix.part }}
+          FROM: ${{ needs.releases.outputs.from }}
+          TO: ${{ needs.releases.outputs.to }}
+          FROM_GATE: ${{ needs.releases.outputs.from-gate }}
+          TO_GATE: ${{ needs.releases.outputs.to-gate }}
+
+  # Only when no job failed: a failure stays a failure. A part without a usable machine cancels the run,
+  # which then neither passes nor fails.
+  verdict:
+    name: What was tested
+    needs: [releases, install]
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    permissions:
+      contents: read  # the checkout
+      actions: write  # the run's jobs, and cancelling it
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Each part was tested on one machine at least
+        run: |
+          status=0
+          verdict=$(.github/install-test-verdict.sh "$GITHUB_RUN_ID" Update 'Fresh install') || status=$?
+          printf '%s\n' "Quire Server $TO on arm64 (updated from $FROM):" '' "$verdict" | tee -a "$GITHUB_STEP_SUMMARY"
+          [ "$status" = 3 ] || exit "$status"
+          echo "::warning::A part wasn't tested on any machine: the run is cancelled. Run it again."
+          gh run cancel "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY"
+          # Until the cancellation arrives; without it, the run fails rather than pass
+          sleep 300
+          exit 1
+        env:
+          GH_TOKEN: ${{ github.token }}
+          FROM: ${{ needs.releases.outputs.from }}
+          TO: ${{ needs.releases.outputs.to }}
