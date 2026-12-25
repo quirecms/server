@@ -26,6 +26,7 @@
         "ext-intl": "*",
         "ext-pcntl": "*",
         "ext-pdo_pgsql": "*",
+        "composer/semver": "^3.4",
         "doctrine/dbal": "^4.2",
         "doctrine/doctrine-bundle": "^3.0",
         "doctrine/doctrine-migrations-bundle": "^4.0",

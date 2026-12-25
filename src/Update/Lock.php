@@ -10,8 +10,8 @@ namespace Quire\Server\Update;
 final readonly class Lock
 {
     /**
-     * @param array<string, string>                                                                                                                                                                                                                $versions Package => version, by name
-     * @param array<string, array{type: string, require: list<string>, replace: list<string>, provide: list<string>, dist: array{url: ?string, reference: ?string}, source: array{url: ?string, reference: ?string}, id: string, parent: ?string}> $details  Package => what it is and where it comes from
+     * @param array<string, string>                                                                                                                                                                                                                            $versions Package => version, by name
+     * @param array<string, array{type: string, path: bool, require: list<string>, replace: list<string>, provide: list<string>, dist: array{url: ?string, reference: ?string}, source: array{url: ?string, reference: ?string}, id: string, parent: ?string}> $details  Package => what it is and where it comes from
      */
     private function __construct(
         public array $versions,
@@ -41,6 +41,8 @@ final readonly class Lock
                 $details[$package['name']] = [
                     // Composer's default
                     'type' => \is_string($package['type'] ?? null) ? $package['type'] : 'library',
+                    // The site's own, in its folder: its reference is a hash of its composer.json
+                    'path' => \is_array($package['dist'] ?? null) && 'path' === ($package['dist']['type'] ?? null),
                     'require' => self::names($package['require'] ?? null),
                     'replace' => self::names($package['replace'] ?? null),
                     'provide' => self::names($package['provide'] ?? null),
@@ -147,6 +149,7 @@ final readonly class Lock
     /**
      * The packages another lock has at the same version but as other code: the commit its download
      * names (or its source's, without one) isn't this lock's. A tag moved, and Packagist followed it.
+     * Not the site's own packages: their code is what the site's folder has.
      *
      * @return list<array{package: string, version: string, from: ?string, to: ?string}> By name, with each commit
      */
@@ -155,7 +158,7 @@ final readonly class Lock
         $republished = [];
 
         foreach ($this->versions as $package => $version) {
-            if (($other->versions[$package] ?? null) !== $version) {
+            if (($other->versions[$package] ?? null) !== $version || $this->own($other, $package)) {
                 continue;
             }
 
@@ -171,7 +174,8 @@ final readonly class Lock
     }
 
     /**
-     * What changes from this lock to another one.
+     * What changes from this lock to another one. The "version" of a site's own package is the branch it
+     * was resolved on: no change of the package.
      *
      * @return list<array{package: string, from: ?string, to: ?string}> By name: updated, added (from null), removed (to null)
      */
@@ -183,7 +187,7 @@ final readonly class Lock
             $from = $this->versions[$package] ?? null;
             $to = $other->versions[$package] ?? null;
 
-            if ($from !== $to) {
+            if ($from !== $to && !$this->own($other, $package)) {
                 $changes[$package] = ['package' => $package, 'from' => $from, 'to' => $to];
             }
         }
@@ -191,5 +195,13 @@ final readonly class Lock
         ksort($changes);
 
         return array_values($changes);
+    }
+
+    /**
+     * Whether a package is the site's own (from a folder of it) in both locks.
+     */
+    private function own(self $other, string $package): bool
+    {
+        return ($this->details[$package]['path'] ?? false) && ($other->details[$package]['path'] ?? false);
     }
 }

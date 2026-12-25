@@ -14,14 +14,15 @@ use Quire\Server\Site\SiteName;
 final readonly class UpdatePlan
 {
     /**
-     * @param list<array{package: string, from: ?string, to: ?string}>                                  $packages
-     * @param list<array{path: string, action: string}>                                                 $skeletonFiles
-     * @param array<string, list<array{title: string, cve: ?string, link: ?string, severity: ?string}>> $advisoriesBefore
-     * @param array<string, list<array{title: string, cve: ?string, link: ?string, severity: ?string}>> $advisoriesAfter
-     * @param string                                                                                    $siteFiles        A hash of the site's composer files when planned: it must not change before it's applied
-     * @param array<string, string>                                                                     $held             Third-party packages kept at their versions: "site:packages" moves them
-     * @param string                                                                                    $operation        What the operation log calls it
-     * @param array<string, bool|float|int|string|null>|null                                            $details          What the operation log records of it (null: an update's, its Quire versions and how many packages)
+     * @param list<array{package: string, from: ?string, to: ?string}>                                                  $packages
+     * @param list<array{path: string, action: string}>                                                                 $skeletonFiles
+     * @param array<string, list<array{title: string, cve: ?string, link: ?string, severity: ?string}>>                 $advisoriesBefore
+     * @param array<string, list<array{title: string, cve: ?string, link: ?string, severity: ?string}>>                 $advisoriesAfter
+     * @param string                                                                                                    $siteFiles        A hash of the site's composer files when planned: it must not change before it's applied
+     * @param list<array{path: string, content: string, lines: list<array{package: string, from: string, to: string}>}> $own              The site's own themes' and extensions' composer.json files it changes: their quire/* lines, moved to the new release
+     * @param array<string, string>                                                                                     $held             Third-party packages kept at their versions: "site:packages" moves them
+     * @param string                                                                                                    $operation        What the operation log calls it
+     * @param array<string, bool|float|int|string|null>|null                                                            $details          What the operation log records of it (null: an update's, its Quire versions and how many packages)
      */
     public function __construct(
         public SiteName $site,
@@ -39,6 +40,7 @@ final readonly class UpdatePlan
         public array $held = [],
         public string $operation = 'site.update',
         public ?array $details = null,
+        public array $own = [],
     ) {
     }
 

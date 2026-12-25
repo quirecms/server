@@ -10,6 +10,7 @@ use Quire\Server\Site\ServerPaths;
 use Quire\Server\Site\SiteName;
 use Quire\Server\Tests\ScriptedRunner;
 use Quire\Server\Update\Composer;
+use Quire\Server\Update\FolderPlanner;
 use Quire\Server\Update\SkeletonFiles;
 use Quire\Server\Update\UpdatePlanner;
 use Symfony\Component\Filesystem\Filesystem;
@@ -222,7 +223,7 @@ final class UpdatePlannerTest extends TestCase
 
     private function planner(): UpdatePlanner
     {
-        return new UpdatePlanner(new Composer($this->runner), new SkeletonInstaller($this->runner), $this->paths);
+        return new UpdatePlanner(new FolderPlanner(new Composer($this->runner), new SkeletonInstaller($this->runner)), $this->paths);
     }
 
     /**

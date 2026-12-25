@@ -6,6 +6,7 @@ namespace Quire\Server\Tests\Update;
 
 use PHPUnit\Framework\TestCase;
 use Quire\Server\Docker\SkeletonInstaller;
+use Quire\Server\Process\ContainerRunner;
 use Quire\Server\Process\ProcessResult;
 use Quire\Server\Process\ProcessRunner;
 use Quire\Server\Process\SymfonyProcessRunner;
@@ -13,6 +14,7 @@ use Quire\Server\Site\ServerPaths;
 use Quire\Server\Site\SiteName;
 use Quire\Server\Tests\ScriptedRunner;
 use Quire\Server\Update\Composer;
+use Quire\Server\Update\FolderPlanner;
 use Quire\Server\Update\Lock;
 use Quire\Server\Update\UpdatePlan;
 use Quire\Server\Update\UpdatePlanner;
@@ -21,7 +23,8 @@ use Symfony\Component\Filesystem\Filesystem;
 /**
  * "Update Quire" is all an owner does: a site made by an earlier release moves to one that runs on a
  * newer Symfony, by Composer itself (offline, from a package repository in files whose packages stand in
- * for Quire's and Symfony's). Only the skeleton's download and the advisories' report are scripted.
+ * for Quire's and Symfony's), given its files as in production (ContainerRunner). Only Docker, the
+ * skeleton's download and the advisories' report are scripted.
  */
 final class QuireOnlyUpdateTest extends TestCase
 {
@@ -130,6 +133,63 @@ final class QuireOnlyUpdateTest extends TestCase
         self::assertSame('3.31.1', $this->plan()->to->versions['twig/twig']);
     }
 
+    public function testSoDoesOneWithAThemeOfItsOwn(): void
+    {
+        // As quire:make:theme makes it: it names the Quire it was made with
+        $this->site(['symfony/yaml' => '8.1.*', 'jane/jane' => '*@dev']);
+        $theme = $this->theme(['quire/core' => '^0.6'], ['quire/testing' => '^0.6']);
+        $plan = $this->plan();
+
+        self::assertSame('0.7.0', $plan->quireTo());
+        self::assertSame([['path' => 'themes/jane/composer.json', 'lines' => [
+            ['package' => 'quire/core', 'from' => '^0.6', 'to' => '^0.7.0'],
+            ['package' => 'quire/testing', 'from' => '^0.6', 'to' => '^0.7.0'],
+        ]]], array_map(static fn (array $change): array => ['path' => $change['path'], 'lines' => $change['lines']], $plan->own));
+        self::assertStringContainsString('^0.6', (string) file_get_contents($theme), 'The site\'s own isn\'t touched by a plan.');
+        self::assertNotContains('jane/jane', array_column($plan->packages, 'package'));
+        self::assertNotContains('jane/jane', array_column($plan->republished(), 'package'));
+    }
+
+    public function testAnUpdateWithinItsMinorLeavesItsThemeAlone(): void
+    {
+        $this->site(['jane/jane' => '*@dev']);
+        $this->theme(['quire/core' => '^0.6']);
+        $plan = $this->plan(null);
+
+        self::assertSame('0.6.1', $plan->quireTo());
+        self::assertSame('3.32.1', $plan->to->versions['twig/twig'], 'It can be updated at all: Composer finds the theme.');
+        self::assertSame([], $plan->own);
+    }
+
+    public function testWhatItsThemeNeedsThatCantGoAlongIsNamedWithItsFile(): void
+    {
+        $this->site(['symfony/yaml' => '8.1.*', 'jane/jane' => '*@dev']);
+        $this->theme(['quire/core' => '^0.6', 'acme/old' => '^1.0']);
+
+        $this->expectException(\DomainException::class);
+        $this->expectExceptionMessageIsOrContains('beside Quire: acme/old ^1.0 (themes/jane/composer.json). Take');
+        $this->plan();
+    }
+
+    /**
+     * @param array<string, string> $require
+     * @param array<string, string> $dev
+     */
+    private function theme(array $require, array $dev = []): string
+    {
+        $site = $this->paths->site($this->name);
+        new Filesystem()->dumpFile($site.'/themes/jane/composer.json', json_encode(['name' => 'jane/jane', 'type' => 'quire-theme', 'require' => $require, ...([] === $dev ? [] : ['require-dev' => $dev])], \JSON_THROW_ON_ERROR));
+        // In its lock as the branch it was resolved on
+        $lock = json_decode((string) file_get_contents($site.'/composer.lock'), true, 512, \JSON_THROW_ON_ERROR);
+        self::assertIsArray($lock);
+        self::assertIsArray($lock['packages']);
+        $lock['packages'][] = ['name' => 'jane/jane', 'version' => 'dev-new-look', 'dist' => ['type' => 'path', 'url' => 'themes/jane', 'reference' => 'aaa'], 'type' => 'quire-theme', 'require' => $require];
+        file_put_contents($site.'/composer.lock', json_encode($lock, \JSON_THROW_ON_ERROR));
+        new Filesystem()->mkdir($site.'/extensions'); // Empty: Composer wants it there all the same
+
+        return $site.'/themes/jane/composer.json';
+    }
+
     /**
      * @param array<string, string> $lines  What its composer.json requires beside quire/core
      * @param array<string, mixed>  $config
@@ -149,7 +209,7 @@ final class QuireOnlyUpdateTest extends TestCase
         $versions = ['quire/core' => '0.6.1', 'symfony/yaml' => '8.1.15', 'twig/twig' => '3.31.1', 'doctrine/doctrine-bundle' => '3.4.2', 'acme/old' => '1.0.0', ...$locked];
         new Filesystem()->dumpFile($this->paths->site($this->name).'/composer.json', json_encode([
             'require' => ['quire/core' => '^0.6', ...$lines],
-            'repositories' => [['type' => 'composer', 'url' => 'file://'.$this->root.'/packages'], ['packagist.org' => false]],
+            'repositories' => [...(isset($lines['jane/jane']) ? [['type' => 'path', 'url' => 'themes/*'], ['type' => 'path', 'url' => 'extensions/*']] : []), ['type' => 'composer', 'url' => 'file://'.$this->root.'/packages'], ['packagist.org' => false]],
             'config' => (object) $config,
             'extra' => ['symfony' => ['require' => '8.1.*']],
         ], \JSON_THROW_ON_ERROR | \JSON_UNESCAPED_SLASHES));
@@ -192,7 +252,7 @@ final class QuireOnlyUpdateTest extends TestCase
         return 'PKSA-'.hash('crc32b', $package.$version);
     }
 
-    private function plan(): UpdatePlan
+    private function plan(?string $to = '0.7.0'): UpdatePlan
     {
         $scripted = new ScriptedRunner([
             'composer create-project' => static function (array $command): ProcessResult {
@@ -226,7 +286,22 @@ final class QuireOnlyUpdateTest extends TestCase
             }
         };
 
-        return new UpdatePlanner(new Composer($runner), new SkeletonInstaller($runner), $this->paths)->plan($this->name, '0.7.0');
+        // Docker, running the program in the copy the container was given
+        $docker = new ScriptedRunner([
+            'docker network inspect' => static fn (array $command): ProcessResult => ScriptedRunner::ok($command),
+            'docker rm --force' => static fn (array $command): ProcessResult => ScriptedRunner::ok($command),
+            'docker run --rm' => static function (array $command) use ($runner): ProcessResult {
+                $command = array_values(array_filter($command, \is_string(...)));
+                $copy = explode(':', $command[(int) array_search('--volume', $command, true) + 1])[0];
+                $program = \array_slice($command, (int) array_search('agent-image', $command, true) + 1);
+                $env = ['COMPOSER_HOME' => $copy.'-home', 'COMPOSER_CACHE_DIR' => $copy.'-home/cache'];
+
+                return $runner->run(str_replace('/work', $copy, $program), $env, $copy);
+            },
+        ]);
+        $container = new ContainerRunner($docker, 'tcp://docker', 'agent-image', $this->root.'/copies', (int) getmyuid());
+
+        return new UpdatePlanner(new FolderPlanner(new Composer($container), new SkeletonInstaller($runner)), $this->paths)->plan($this->name, $to);
     }
 
     /**
