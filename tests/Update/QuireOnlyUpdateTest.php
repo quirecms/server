@@ -94,8 +94,32 @@ final class QuireOnlyUpdateTest extends TestCase
         $this->site(['symfony/yaml' => '8.1.*']);
 
         $this->expectException(\DomainException::class);
-        $this->expectExceptionMessageIsOrContains('It would bring known vulnerabilities: symfony/yaml: Flaw.');
+        $this->expectExceptionMessageIsOrContains('It would bring a known vulnerability the site doesn\'t have: a package it needs has no version without one yet.');
         $this->plan();
+    }
+
+    public function testNorIsOneWhenTheSiteHasAnotherFlaw(): void
+    {
+        $this->vulnerable = ['symfony/yaml' => ['8.2.2'], 'twig/twig' => ['3.31.1', '3.32.1']];
+        $this->site(['symfony/yaml' => '8.1.*']);
+
+        $this->expectException(\DomainException::class);
+        $this->expectExceptionMessageIsOrContains('It would bring a known vulnerability the site doesn\'t have');
+        $this->plan();
+    }
+
+    public function testBesideAFlawWithoutAFixASafeVersionIsStillPreferred(): void
+    {
+        // Twig's flaw has no fix, and the newest Doctrine bundle has one the site lacks: an older one is safe.
+        $this->vulnerable = ['twig/twig' => ['3.31.1', '3.32.1'], 'doctrine/doctrine-bundle' => ['3.4.2']];
+        $this->site(['symfony/yaml' => '8.1.*'], ['policy' => ['advisories' => ['ignore-id' => ['PKSA-own']]]], ['doctrine/doctrine-bundle' => '3.3.0']);
+        $plan = $this->plan();
+
+        self::assertSame('0.7.0', $plan->quireTo());
+        self::assertSame('3.3.0', $plan->to->versions['doctrine/doctrine-bundle']);
+        self::assertSame(['twig/twig'], array_keys($plan->advisoriesAfter));
+        self::assertStringContainsString('PKSA-own', $plan->composerJson, 'What the site allows itself stays,');
+        self::assertStringNotContainsString(self::advisory('twig/twig', '3.31.1'), $plan->composerJson, 'and nothing is added to it.');
     }
 
     public function testAFlawedVersionIsntTakenWhenAnotherWillDo(): void
@@ -108,9 +132,10 @@ final class QuireOnlyUpdateTest extends TestCase
 
     /**
      * @param array<string, string> $lines  What its composer.json requires beside quire/core
-     * @param array<string, bool>   $config
+     * @param array<string, mixed>  $config
+     * @param array<string, string> $locked Versions its lock has instead of the usual ones
      */
-    private function site(array $lines, array $config = []): void
+    private function site(array $lines, array $config = [], array $locked = []): void
     {
         $core = static fn (string $symfony): array => ['symfony/yaml' => $symfony, 'twig/twig' => '^3.31'];
         $this->repository([
@@ -121,7 +146,7 @@ final class QuireOnlyUpdateTest extends TestCase
             'doctrine/doctrine-bundle' => ['3.3.0' => [], '3.4.2' => []],
             'acme/old' => ['1.0.0' => ['symfony/yaml' => '~8.1.0']],
         ]);
-        $versions = ['quire/core' => '0.6.1', 'symfony/yaml' => '8.1.15', 'twig/twig' => '3.31.1', 'doctrine/doctrine-bundle' => '3.4.2', 'acme/old' => '1.0.0'];
+        $versions = ['quire/core' => '0.6.1', 'symfony/yaml' => '8.1.15', 'twig/twig' => '3.31.1', 'doctrine/doctrine-bundle' => '3.4.2', 'acme/old' => '1.0.0', ...$locked];
         new Filesystem()->dumpFile($this->paths->site($this->name).'/composer.json', json_encode([
             'require' => ['quire/core' => '^0.6', ...$lines],
             'repositories' => [['type' => 'composer', 'url' => 'file://'.$this->root.'/packages'], ['packagist.org' => false]],
@@ -156,10 +181,15 @@ final class QuireOnlyUpdateTest extends TestCase
 
             new Filesystem()->dumpFile($directory.'/p2/'.$name.'.json', json_encode([
                 'packages' => [$name => $releases],
-                'security-advisories' => array_map(static fn (string $version): array => ['advisoryId' => 'PKSA-'.hash('crc32b', $name.$version), 'affectedVersions' => $version], $this->vulnerable[$name] ?? []),
+                'security-advisories' => array_map(static fn (string $version): array => ['advisoryId' => self::advisory($name, $version), 'affectedVersions' => $version], $this->vulnerable[$name] ?? []),
             ], \JSON_THROW_ON_ERROR | \JSON_UNESCAPED_SLASHES));
             new Filesystem()->dumpFile($directory.'/p2/'.$name.'~dev.json', json_encode(['packages' => [$name => []]], \JSON_THROW_ON_ERROR | \JSON_UNESCAPED_SLASHES));
         }
+    }
+
+    private static function advisory(string $package, string $version): string
+    {
+        return 'PKSA-'.hash('crc32b', $package.$version);
     }
 
     private function plan(): UpdatePlan
@@ -175,7 +205,7 @@ final class QuireOnlyUpdateTest extends TestCase
 
                 foreach (Lock::read($directory.'/composer.lock')->versions as $package => $version) {
                     if (\in_array($version, $this->vulnerable[$package] ?? [], true)) {
-                        $advisories[$package] = [['title' => 'Flaw', 'cve' => null, 'link' => null, 'severity' => 'high']];
+                        $advisories[$package] = [['advisoryId' => self::advisory($package, $version), 'title' => 'Flaw', 'cve' => null, 'link' => null, 'severity' => 'high']];
                     }
                 }
 

@@ -148,8 +148,7 @@ final readonly class UpdatePlanner
     /**
      * Resolves the update, and says what stays vulnerable after it. Composer refuses versions with known
      * vulnerabilities. When one the site runs has no fixed version yet, that would refuse every update,
-     * a security fix of Quire's included: then it's resolved with those allowed, and taken only when it
-     * brings none the site doesn't have already.
+     * a security fix of Quire's included: then it's resolved with the site's own allowed, and no other.
      *
      * @param list<string>                                                                              $with
      * @param (\Closure(string): void)|null                                                             $output
@@ -170,10 +169,21 @@ final readonly class UpdatePlanner
             }
         }
 
+        // The lock is still the site's: a failed update writes none.
+        $known = $this->composer->advisoryIds($directory);
+
         try {
-            $this->composer->update($directory, $with, $output, $only, blockAdvisories: false);
+            if ([] === $known) {
+                throw $e;
+            }
+
+            $this->composer->update($directory, $with, $output, $only, advisories: $known);
         } catch (ProcessFailed $e) {
-            throw $this->ownLines($directory, $e, $to);
+            if (!Composer::refusedForAdvisories($e->result)) {
+                throw $this->ownLines($directory, $e, $to);
+            }
+
+            throw new \DomainException('It would bring a known vulnerability the site doesn\'t have: a package it needs has no version without one yet. Nothing changed; try again once it has. Composer says: '.$e->detail(), 0, $e);
         }
 
         $after = $this->composer->audit($directory);

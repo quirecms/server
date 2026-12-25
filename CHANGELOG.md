@@ -7,7 +7,7 @@ All notable changes to Quire Server. The format follows [Keep a Changelog](https
 ### Fixed
 
 - **Updating Quire no longer fails over a package Quire itself uses.** A site's `composer.json` kept the Symfony version its Quire came with ("8.1.*"), so a Quire that runs on a newer Symfony was refused. An update to Quire 0.7 or later now moves those lines too, for sites made by any earlier release: `quire/site` takes their place. Lines you added or changed stay as they are, and a package you added that can't go along is named.
-- **A known vulnerability without a fix no longer blocks every other update of a site.** The update goes on when it brings no vulnerability the site doesn't have already, and shows what stays affected. Packages known as malware stay refused.
+- **A known vulnerability without a fix no longer blocks every other update of a site.** The update goes on with the ones the site has already, never a new one, and shows what stays affected. Packages known as malware stay refused.
 
 ### Changed
 
