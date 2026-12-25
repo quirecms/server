@@ -36,8 +36,9 @@ final readonly class Composer
      * @param list<string>                  $with
      * @param (\Closure(string): void)|null $output
      * @param list<string>                  $packages
+     * @param bool                          $blockAdvisories Composer refuses versions with known vulnerabilities; false allows those (and nothing else it refuses: malware stays refused)
      */
-    public function update(string $directory, array $with, ?\Closure $output = null, array $packages = [], bool $allDependencies = true): void
+    public function update(string $directory, array $with, ?\Closure $output = null, array $packages = [], bool $allDependencies = true, bool $blockAdvisories = true): void
     {
         foreach ($packages as $package) {
             $this->checkName($package);
@@ -49,14 +50,72 @@ final readonly class Composer
             }
         }
 
-        $this->composer($directory, [
+        $restore = $blockAdvisories ? null : $this->allowAdvisories($directory);
+
+        $result = $this->composer($directory, [
             // Only these packages and what they need, but not what the site itself requires: Composer's
             // "minimal changes" (--with-dependencies), or anything they need (--with-all-dependencies)
             'update', ...$packages, $allDependencies ? '--with-all-dependencies' : '--with-dependencies', '--no-install', '--no-scripts', '--no-plugins', '--no-audit', '--no-progress',
             // The site's image has the extensions (the agent doesn't); its build checks them.
             '--ignore-platform-req=ext-*',
             ...array_map(static fn (string $constraint): string => '--with='.$constraint, $with),
-        ], 900, $output)->orFail('Working out the update (composer update)');
+        ], 900, $output);
+
+        if ($restore instanceof \Closure) {
+            $restore();
+        }
+
+        $result->orFail('Working out the update (composer update)');
+    }
+
+    /**
+     * Whether Composer found no versions because it refuses those with known vulnerabilities.
+     */
+    public static function refusedForAdvisories(ProcessResult $result): bool
+    {
+        return str_contains($result->output."\n".$result->errorOutput, 'affected by security advisories');
+    }
+
+    /**
+     * Has this folder's composer.json allow versions with known vulnerabilities, until the closure it
+     * returns is called. In the file, since "--no-blocking" would allow known malware too. The lock is
+     * the same with or without it (it's no part of its content-hash).
+     *
+     * @return \Closure(): void
+     */
+    private function allowAdvisories(string $directory): \Closure
+    {
+        $file = $directory.'/composer.json';
+        $edit = static function (callable $change) use ($file): void {
+            $json = json_decode((string) file_get_contents($file), false, 512, \JSON_THROW_ON_ERROR);
+
+            if ($json instanceof \stdClass) {
+                $change($json);
+                file_put_contents($file, json_encode($json, \JSON_PRETTY_PRINT | \JSON_UNESCAPED_SLASHES | \JSON_UNESCAPED_UNICODE | \JSON_THROW_ON_ERROR)."\n");
+            }
+        };
+        $config = null;
+        $edit(static function (\stdClass $json) use (&$config): void {
+            $config = ($json->config ?? null) instanceof \stdClass ? $json->config : null;
+            $changed = $config instanceof \stdClass ? clone $config : new \stdClass();
+            $policy = ($changed->policy ?? null) instanceof \stdClass ? clone $changed->policy : new \stdClass();
+            $advisories = ($policy->advisories ?? null) instanceof \stdClass ? clone $policy->advisories : new \stdClass();
+            $advisories->block = false;
+            $policy->advisories = $advisories;
+            $changed->policy = $policy;
+            $json->config = $changed;
+        });
+
+        // Not the whole file as it was: Composer raises its constraints after an update (bump-after-update).
+        return static function () use ($edit, &$config): void {
+            $edit(static function (\stdClass $json) use (&$config): void {
+                if ($config instanceof \stdClass) {
+                    $json->config = $config;
+                } else {
+                    unset($json->config);
+                }
+            });
+        };
     }
 
     /**

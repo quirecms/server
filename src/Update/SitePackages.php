@@ -451,17 +451,7 @@ final readonly class SitePackages
      */
     private function ensureNoNewAdvisories(array $before, array $after): void
     {
-        $new = [];
-
-        foreach ($after as $package => $advisories) {
-            $known = array_column($before[$package] ?? [], 'title');
-
-            foreach ($advisories as $advisory) {
-                if (!\in_array($advisory['title'], $known, true)) {
-                    $new[] = \sprintf('%s: %s%s', $package, $advisory['title'], null === $advisory['cve'] ? '' : ' ('.$advisory['cve'].')');
-                }
-            }
-        }
+        $new = PackageChecks::newAdvisories($before, $after);
 
         if ([] !== $new) {
             throw new \DomainException(\sprintf('It would bring known vulnerabilities: %s.', implode('; ', $new)));

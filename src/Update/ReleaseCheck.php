@@ -19,9 +19,10 @@ final readonly class ReleaseCheck
 {
     /**
      * The newest server contract this server keeps (Quire\Runtime\ServerContract::VERSION). 2:
-     * quire:backup exits with 3 for a backup that's written but incomplete (SiteBackup).
+     * quire:backup exits with 3 for a backup that's written but incomplete (SiteBackup). 3: the server
+     * moves the lines Quire wrote in a site's composer.json with an update (QuireLines).
      */
-    public const int CONTRACT = 2;
+    public const int CONTRACT = 3;
 
     public function __construct(
         private QuireFeed $feed,

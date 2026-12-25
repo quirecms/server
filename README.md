@@ -219,8 +219,8 @@ If 59990 is another group's on your machine, set a free ID in `server.env`, then
 
 `quire-server site:update jane` first shows what would change, and changes nothing until you agree:
 
-- **Its packages:** Quire, its extensions and everything else, to the newest versions its `composer.json` allows. Symfony stays on its minor version, as Symfony Flex would keep it. `--to=0.2.0` moves to another Quire release, e.g. a new minor version.
-- **Known vulnerabilities** the update fixes, and any that remain (from Packagist's advisories). `quire-server site:audit jane` lists a site's vulnerabilities at any time.
+- **Its packages:** Quire, its extensions and everything else, to the newest versions its `composer.json` allows. `--to=0.2.0` moves to another Quire release, e.g. a new minor version, **and what Quire runs on moves with it:** you never pick a version of Symfony or any other package Quire uses. Sites made before Quire 0.7 have such versions in their `composer.json`, written there by Quire's skeleton; the update to 0.7 or later puts `quire/site` in their place, which requires them. A line you added or changed yourself stays; when a package you added can't go along with the new Quire, the update names it and changes nothing.
+- **Known vulnerabilities** the update fixes, and any that remain (from Packagist's advisories). An update never brings one the site doesn't have; one that has no fixed version yet doesn't hold back the rest of the update. `quire-server site:audit jane` lists a site's vulnerabilities at any time.
 - **The files the site got from the skeleton** (`Dockerfile`, Compose files, FrankenPHP's configuration), when Quire's version changes. A file the site never edited follows the new version. A file it edited that the new version changes too stops the update: merge it by hand, or keep the site's own with `--keep-edited-files`.
 
 Then the update:

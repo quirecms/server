@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Quire\Server\Update;
 
 use Quire\Server\Docker\SkeletonInstaller;
+use Quire\Server\Process\ProcessFailed;
 use Quire\Server\Site\ServerPaths;
 use Quire\Server\Site\SiteName;
 use Symfony\Component\Filesystem\Filesystem;
@@ -64,7 +65,7 @@ final readonly class UpdatePlanner
                 ...array_map(static fn (string $package, string $version): string => $package.':'.$version, array_keys($held), $held),
             ];
 
-            $this->composer->update($workspace.'/composer', $with, $output, $only);
+            $advisoriesAfter = $this->resolve($workspace.'/composer', $with, $output, $only, $advisoriesBefore, $to);
 
             $toLock = Lock::read($workspace.'/composer/composer.lock');
             // A held package re-published as other code at its version doesn't move, nor does the rest.
@@ -74,7 +75,6 @@ final readonly class UpdatePlanner
                 throw new \DomainException(str_replace('<site>', $name->value, implode('. ', $republished)).'.');
             }
             $composerJson = (string) file_get_contents($workspace.'/composer/composer.json');
-            $advisoriesAfter = $this->composer->audit($workspace.'/composer');
 
             $skeletonFiles = [];
             $skeletonTarget = null;
@@ -146,8 +146,66 @@ final readonly class UpdatePlanner
     }
 
     /**
+     * Resolves the update, and says what stays vulnerable after it. Composer refuses versions with known
+     * vulnerabilities. When one the site runs has no fixed version yet, that would refuse every update,
+     * a security fix of Quire's included: then it's resolved with those allowed, and taken only when it
+     * brings none the site doesn't have already.
+     *
+     * @param list<string>                                                                              $with
+     * @param (\Closure(string): void)|null                                                             $output
+     * @param list<string>                                                                              $only
+     * @param array<string, list<array{title: string, cve: ?string, link: ?string, severity: ?string}>> $before
+     *
+     * @return array<string, list<array{title: string, cve: ?string, link: ?string, severity: ?string}>>
+     */
+    private function resolve(string $directory, array $with, ?\Closure $output, array $only, array $before, ?string $to): array
+    {
+        try {
+            $this->composer->update($directory, $with, $output, $only);
+
+            return $this->composer->audit($directory);
+        } catch (ProcessFailed $e) {
+            if (!Composer::refusedForAdvisories($e->result)) {
+                throw $this->ownLines($directory, $e, $to);
+            }
+        }
+
+        try {
+            $this->composer->update($directory, $with, $output, $only, blockAdvisories: false);
+        } catch (ProcessFailed $e) {
+            throw $this->ownLines($directory, $e, $to);
+        }
+
+        $after = $this->composer->audit($directory);
+        $new = PackageChecks::newAdvisories($before, $after);
+
+        if ([] !== $new) {
+            throw new \DomainException(\sprintf('It would bring known vulnerabilities: %s.', implode('; ', $new)));
+        }
+
+        return $after;
+    }
+
+    /**
+     * An update to a release that a package the site requires itself refuses: said by that package's
+     * name, the one thing its owner can change. (Composer's own words follow, in the exception before.).
+     */
+    private function ownLines(string $directory, ProcessFailed $failure, ?string $to): \Throwable
+    {
+        $said = $failure->result->output."\n".$failure->result->errorOutput;
+
+        if (null === $to || !str_contains($said, 'could not be resolved to an installable set of packages')) {
+            return $failure;
+        }
+
+        $named = array_values(array_filter(QuireLines::own((string) file_get_contents($directory.'/composer.json')), static fn (string $line): bool => str_contains($said, explode(' ', $line)[0].' ')));
+
+        return [] === $named ? $failure : new \DomainException(\sprintf('Quire %s doesn\'t go together with what the site requires itself, beside Quire: %s. Take a version of it made for this Quire, or remove it, then update again.', $to, implode(', ', $named)), 0, $failure);
+    }
+
+    /**
      * To another release: every quire/* package the site requires, at that release ("^0.2.0" kept in
-     * composer.json, exactly 0.2.0 for this update).
+     * composer.json, exactly 0.2.0 for this update), and the other lines Quire wrote there (QuireLines).
      *
      * @return list<string> Temporary constraints
      */
@@ -157,25 +215,10 @@ final readonly class UpdatePlanner
             return [];
         }
 
-        $json = $this->json($composerJson);
-        $with = [];
-        $require = \is_array($json['require'] ?? null) ? $json['require'] : [];
+        $moved = QuireLines::moveTo((string) file_get_contents($composerJson), $to);
+        file_put_contents($composerJson, $moved['json']);
 
-        foreach (array_keys($require) as $package) {
-            if (str_starts_with((string) $package, 'quire/')) {
-                $require[$package] = '^'.$to;
-                $with[] = $package.':'.$to;
-            }
-        }
-
-        if ([] === $with) {
-            throw new \DomainException('The site requires no quire/* package.');
-        }
-
-        $json['require'] = $require;
-        file_put_contents($composerJson, json_encode($json, \JSON_PRETTY_PRINT | \JSON_UNESCAPED_SLASHES | \JSON_UNESCAPED_UNICODE | \JSON_THROW_ON_ERROR)."\n");
-
-        return $with;
+        return array_map(static fn (string $package): string => $package.':'.$to, $moved['packages']);
     }
 
     /**
