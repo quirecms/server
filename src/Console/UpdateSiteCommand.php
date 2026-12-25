@@ -334,7 +334,7 @@ final readonly class UpdateSiteCommand
         if ([] !== $plan->own) {
             $io->section('The site\'s own themes and extensions');
             $io->listing(array_merge(...array_map(static fn (array $change): array => array_map(static fn (array $line): string => \sprintf('%s: %s %s → %s', $change['path'], $line['package'], $line['from'], $line['to']), $change['lines']), $plan->own)));
-            $io->writeln('  <comment>Note</comment> They were made for the Quire the site has. These lines let them be installed with the new one; whether they work with it, look yourself: the check after the update asks for the site\'s health, its home page and its sign-in page only.');
+            $io->writeln('  <comment>Note</comment> They were made for the Quire the site has. This lets them be installed with the new one, not more: look at the site\'s pages after the update, which itself checks only its health, home page and sign-in page.');
         }
 
         if ([] !== $plan->skeletonFiles) {

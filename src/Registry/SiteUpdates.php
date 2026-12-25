@@ -48,7 +48,8 @@ final readonly class SiteUpdates
     }
 
     /**
-     * The site's last update, while it can still be undone.
+     * The site's last update, while it can still be undone. "skeleton_paths": every file it changed beside
+     * composer.json and composer.lock, the site's own packages' composer.json files among them.
      *
      * @return array{id: string, kind: string, quire_from: ?string, quire_to: ?string, packages: list<array{package: string, from: ?string, to: ?string}>, image_before: string, image_after: string, saved_files: string, skeleton_paths: list<string>, backup: string, migrations_ran: ?bool, commit_before: ?string, commit_after: ?string, created_at: string}|null
      */
