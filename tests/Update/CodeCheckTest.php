@@ -57,6 +57,19 @@ final class CodeCheckTest extends TestCase
         self::assertSame([], $this->check()->lock($this->lock([$this->package('quire/core', '0.1.3', self::CORE), $this->package('quire/admin', 'v0.1.3', self::ADMIN), ['name' => 'symfony/yaml', 'version' => 'v8.1.10']])));
     }
 
+    public function testAPackageWithoutCodeIsCheckedLikeAnyOther(): void
+    {
+        // quire/site only requires others, so whoever moves its tag chooses what a site runs on. Composer
+        // locks such a package with a source and a download, as any (drupal/core-recommended's entry).
+        $commit = str_repeat('5', 40);
+        $this->releases = [$this->release('0.7.0', ['quire/site' => $commit], null)];
+
+        self::assertSame([], $this->check()->lock($this->lock([['type' => 'metapackage', ...$this->package('quire/site', 'v0.7.0', $commit)]])));
+        $this->expectException(CodeNotReleased::class);
+        $this->expectExceptionMessageIsOrContains('quire/site 0.7.0 isn\'t the code Quire released: its download names commit '.str_repeat('6', 40));
+        $this->check()->lock($this->lock([['type' => 'metapackage', ...$this->package('quire/site', 'v0.7.0', str_repeat('6', 40))]]));
+    }
+
     public function testAReleaseCandidateNewerThanTheLatestIsCheckedAgainstItsOwnFeed(): void
     {
         $rc = str_repeat('c', 40);
