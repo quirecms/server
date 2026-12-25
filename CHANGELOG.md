@@ -4,6 +4,17 @@ All notable changes to Quire Server. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+## [0.10.0] - 2026-12-25
+
+Updating Quire is all an owner does: the server moves everything Quire runs on with it, Symfony included, and the lines in the site's own themes and extensions that hold it back. Quire 0.7 needs this release. It updates a server on 0.6.0 or later.
+
+### Updating
+
+- **From 0.9.0:** `quire-server update --to=0.10.0`. Only the agent changes: the Docker gate, the front door and the shared PostgreSQL are the same as in 0.9.0 and keep running, and so do the sites.
+- **From 0.6.0 to 0.8.0:** the same command, but read 0.9.0's "Updating" first: what it says applies to you.
+- **From 0.5 or older:** update to 0.6.1 first (`quire-server update --to=0.6.1`), then to 0.10.0.
+- **`quire-server update --undo` back to 0.9.0** gives you a server that doesn't know server contract 3. Undo it before you take a site to Quire 0.7: with 0.9.0, such a site keeps running, but its updates, deploys and rebuilds are refused or rolled back until the server is on 0.10.0 again.
+
 ### Fixed
 
 - **Updating Quire no longer fails over a package Quire itself uses.** A site's `composer.json` kept the Symfony version its Quire came with ("8.1.*"), so a Quire that runs on a newer Symfony was refused. An update to Quire 0.7 or later now moves those lines too, for sites made by any earlier release: `quire/site` takes their place. Lines you added or changed stay as they are, and a package you added that can't go along is named.
