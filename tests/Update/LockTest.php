@@ -64,6 +64,17 @@ final class LockTest extends TestCase
         self::assertSame([], $before->republished($before));
     }
 
+    public function testASitesOwnPackageDoesntChangeWithAnUpdate(): void
+    {
+        // Its "version" is the branch it was resolved on, its reference a hash of its composer.json
+        $own = static fn (string $version, string $reference): Lock => self::packages([['name' => 'jane/jane', 'version' => $version, 'dist' => ['type' => 'path', 'url' => 'themes/jane', 'reference' => $reference]]]);
+
+        self::assertSame([], $own('dev-main', 'aaa')->republished($own('dev-main', 'bbb')));
+        self::assertSame([], $own('dev-new-look', 'aaa')->changesTo($own('dev-main', 'bbb')));
+        self::assertCount(1, $own('dev-main', 'aaa')->republished(self::packages([['name' => 'jane/jane', 'version' => 'dev-main', 'dist' => ['type' => 'zip', 'reference' => 'bbb']]])), 'From elsewhere, it is.');
+        self::assertCount(1, $own('dev-main', 'aaa')->changesTo(self::packages([])));
+    }
+
     /**
      * @param array<string, string> $require
      * @param array<string, string> $replace

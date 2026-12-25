@@ -4,6 +4,16 @@ All notable changes to Quire Server. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Fixed
+
+- **Updating Quire no longer fails over a package Quire itself uses.** A site's `composer.json` kept the Symfony version its Quire came with ("8.1.*"), so a Quire that runs on a newer Symfony was refused. An update to Quire 0.7 or later now moves those lines too, for sites made by any earlier release: `quire/site` takes their place. Lines you added or changed stay as they are, and a package you added that can't go along is named.
+- **A site with a theme or extension of its own can be updated.** Composer didn't find them (`themes/*`, `extensions/*`), so every update of such a site failed. And each names the Quire it was made with (`"quire/core": "^0.6"`), which would have refused the next one: an update to another release moves those lines, shows each with its file, and puts them back with everything else when it's rolled back or undone. It shows that they can be installed together, not that the theme works with the new Quire: look at your pages afterwards.
+- **A known vulnerability without a fix no longer blocks every other update of a site.** The update goes on with the ones the site has already, never a new one, and shows what stays affected. Packages known as malware stay refused.
+
+### Changed
+
+- **The server keeps server contract 3:** sites on Quire 0.7 and later rely on the server moving the lines Quire wrote in their `composer.json`. Sites on earlier contracts run as before.
+
 ## [0.9.0] - 2026-12-18
 
 The Docker gate moves to YorvoGate 0.5.3, a security release, and serves its health and metrics to one host group; a site's services may no longer set their own hostname. It updates a server on 0.6.0 or later.

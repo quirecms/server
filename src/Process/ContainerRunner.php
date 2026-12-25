@@ -13,7 +13,8 @@ use Symfony\Component\Filesystem\Filesystem;
  * address it reaches is one of the agent's networks: the database's. The container has the agent's image (its programs), but none of its networks:
  * the sandbox network, with a way to the internet only (SandboxNetwork). It runs as nobody, with no capabilities and a
  * read-only root, and sees only a copy of the files in the folder it's given, never the site's folder.
- * What it leaves there (regular files only) is copied back after it ends.
+ * In: the folder's files, and in its subfolders those named composer.json (a site's own packages). Back,
+ * after it ends: composer.json and composer.lock only.
  */
 final readonly class ContainerRunner implements ProcessRunner
 {
@@ -60,7 +61,7 @@ final readonly class ContainerRunner implements ProcessRunner
         $this->filesystem->mkdir($copy, 0o700);
 
         try {
-            $this->copy($directory, $copy);
+            $this->give($directory, $copy);
             $this->filesystem->chown($copy, $this->user, true);
 
             $variables = [];
@@ -99,7 +100,7 @@ final readonly class ContainerRunner implements ProcessRunner
 
             // Only once it has surely ended: nothing changes the files while they're copied.
             $this->remove($name);
-            $this->copy($copy, $directory);
+            $this->copy($copy, $directory, ['composer.json', 'composer.lock']);
 
             return new ProcessResult($command, $result->exitCode, $result->output, $result->errorOutput);
         } finally {
@@ -117,14 +118,40 @@ final readonly class ContainerRunner implements ProcessRunner
     }
 
     /**
+     * What the program gets: the folder's files, its folders, and the composer.json in each.
+     *
+     * @param list<string>|null $only
+     */
+    private function give(string $from, string $to, ?array $only = null): void
+    {
+        $this->copy($from, $to, $only);
+        $entries = scandir($from);
+
+        foreach (false === $entries ? [] : $entries as $entry) {
+            $folder = $from.'/'.$entry;
+
+            if ('.' !== $entry && '..' !== $entry && !is_link($folder) && is_dir($folder)) {
+                $this->filesystem->mkdir($to.'/'.$entry, 0o700);
+                $this->give($folder, $to.'/'.$entry, ['composer.json']);
+            }
+        }
+    }
+
+    /**
      * The regular files directly in one folder, into another: not links (from the container, one could
      * point at any file of the agent's), not folders.
+     *
+     * @param list<string>|null $only Only those with these names
      */
-    private function copy(string $from, string $to): void
+    private function copy(string $from, string $to, ?array $only = null): void
     {
         $entries = scandir($from);
 
         foreach (false === $entries ? [] : $entries as $entry) {
+            if (null !== $only && !\in_array($entry, $only, true)) {
+                continue;
+            }
+
             $file = $from.'/'.$entry;
 
             if (is_link($file) || !is_file($file) || filesize($file) > self::MAX_FILE) {

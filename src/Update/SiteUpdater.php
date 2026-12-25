@@ -460,7 +460,7 @@ final readonly class SiteUpdater
         }
 
         if (UpdatePlanner::siteFiles($directory) !== $plan->siteFiles) {
-            throw new \DomainException('The site\'s composer.json or composer.lock changed since the update was planned: plan it again.');
+            throw new \DomainException('The site\'s composer files changed since the update was planned: plan it again.');
         }
 
         if ([] !== $plan->conflicts() && !$keepEdited) {
@@ -475,10 +475,18 @@ final readonly class SiteUpdater
         $step = $this->stepper($operation, $say);
         $saved = $this->paths->backups($name).'/update-'.date('Ymd-His').'/files';
         $skeletonPaths = array_column($plan->appliedSkeletonFiles(), 'path');
-        $paths = ['composer.json', 'composer.lock', ...$skeletonPaths];
+        // Beside composer.json and composer.lock, every file it changes: put back with them, and by an undo
+        $changedPaths = [...array_column($plan->own, 'path'), ...$skeletonPaths];
+        $paths = ['composer.json', 'composer.lock', ...$changedPaths];
 
         foreach ($plan->packages as $change) {
             $operation->line(\sprintf('   %s: %s → %s', $change['package'], $change['from'] ?? '(new)', $change['to'] ?? '(removed)'));
+        }
+
+        foreach ($plan->own as $change) {
+            foreach ($change['lines'] as $line) {
+                $operation->line(\sprintf('   %s: %s %s → %s', $change['path'], $line['package'], $line['from'], $line['to']));
+            }
         }
 
         $released = $this->release(
@@ -496,6 +504,10 @@ final readonly class SiteUpdater
                 $step('Changing its files');
                 $this->filesystem->dumpFile($directory.'/composer.json', $plan->composerJson);
                 $this->filesystem->dumpFile($directory.'/composer.lock', $plan->to->content);
+
+                foreach ($plan->own as $change) {
+                    $this->filesystem->dumpFile($directory.'/'.$change['path'], $change['content']);
+                }
 
                 if (null !== $plan->skeletonTarget) {
                     SkeletonFiles::apply($directory, $plan->skeletonTarget, $plan->appliedSkeletonFiles());
@@ -515,7 +527,7 @@ final readonly class SiteUpdater
             'quire_to' => $plan->quireTo(),
             'packages' => $plan->packages,
             'saved_files' => $saved,
-            'skeleton_paths' => $skeletonPaths,
+            'skeleton_paths' => $changedPaths,
             'commit_before' => null,
             'commit_after' => null,
         ]);

@@ -79,4 +79,29 @@ final class PackageChecks
 
         return $refused;
     }
+
+    /**
+     * The known vulnerabilities an update would bring: those after it that the site doesn't have.
+     *
+     * @param array<string, list<array{title: string, cve: ?string, link: ?string, severity: ?string}>> $before
+     * @param array<string, list<array{title: string, cve: ?string, link: ?string, severity: ?string}>> $after
+     *
+     * @return list<string> "acme/reviews: Its title (CVE-…)"
+     */
+    public static function newAdvisories(array $before, array $after): array
+    {
+        $new = [];
+
+        foreach ($after as $package => $advisories) {
+            $known = array_column($before[$package] ?? [], 'title');
+
+            foreach ($advisories as $advisory) {
+                if (!\in_array($advisory['title'], $known, true)) {
+                    $new[] = \sprintf('%s: %s%s', $package, $advisory['title'], null === $advisory['cve'] ? '' : ' ('.$advisory['cve'].')');
+                }
+            }
+        }
+
+        return $new;
+    }
 }

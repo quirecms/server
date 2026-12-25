@@ -61,12 +61,12 @@ final class ReleaseCheckTest extends RegistryTestCase
 
     public function testANewerServerContractIsRefused(): void
     {
-        $this->releases = [$this->release('0.3.0', contract: 3), $this->release('0.1.1')];
+        $this->releases = [$this->release('0.3.0', contract: ReleaseCheck::CONTRACT + 1), $this->release('0.1.1')];
         $check = $this->check('v0.1.1', 'v0.3.0');
         $blocked = $check['blocked'][0] ?? '';
 
         self::assertFalse($check['vouched']);
-        self::assertStringContainsString('server contract 3', $blocked);
+        self::assertStringContainsString('server contract '.(ReleaseCheck::CONTRACT + 1), $blocked);
         self::assertStringContainsString('quire-server update', $blocked);
     }
 
@@ -91,11 +91,11 @@ final class ReleaseCheckTest extends RegistryTestCase
     public function testAReleaseCandidateNewerThanTheLatestIsCheckedAgainstItsOwnFeed(): void
     {
         $this->releases = [$this->release('0.1.1')];
-        $this->candidates['0.2.0-rc.1'] = [$this->release('0.2.0-rc.1', upgrade: 'Try it first.', contract: 3), $this->release('0.1.1')];
+        $this->candidates['0.2.0-rc.1'] = [$this->release('0.2.0-rc.1', upgrade: 'Try it first.', contract: ReleaseCheck::CONTRACT + 1), $this->release('0.1.1')];
         $check = $this->check('v0.1.1', 'v0.2.0-rc.1');
 
         self::assertFalse($check['vouched']);
-        self::assertStringContainsString('Quire v0.2.0-rc.1 keeps server contract 3', $check['blocked'][0] ?? '', 'What its own feed requires is checked.');
+        self::assertStringContainsString('Quire v0.2.0-rc.1 keeps server contract '.(ReleaseCheck::CONTRACT + 1), $check['blocked'][0] ?? '', 'What its own feed requires is checked.');
         self::assertSame(['Quire 0.2.0-rc.1: Try it first.'], $check['notes']);
     }
 

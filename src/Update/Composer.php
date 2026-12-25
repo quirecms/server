@@ -36,8 +36,9 @@ final readonly class Composer
      * @param list<string>                  $with
      * @param (\Closure(string): void)|null $output
      * @param list<string>                  $packages
+     * @param list<string>                  $advisories Composer refuses versions with known vulnerabilities, but for these (advisoryIds()): the site has them already
      */
-    public function update(string $directory, array $with, ?\Closure $output = null, array $packages = [], bool $allDependencies = true): void
+    public function update(string $directory, array $with, ?\Closure $output = null, array $packages = [], bool $allDependencies = true, array $advisories = []): void
     {
         foreach ($packages as $package) {
             $this->checkName($package);
@@ -49,14 +50,89 @@ final readonly class Composer
             }
         }
 
-        $this->composer($directory, [
+        $restore = [] === $advisories ? null : $this->allowAdvisories($directory, $advisories);
+
+        $result = $this->composer($directory, [
             // Only these packages and what they need, but not what the site itself requires: Composer's
             // "minimal changes" (--with-dependencies), or anything they need (--with-all-dependencies)
             'update', ...$packages, $allDependencies ? '--with-all-dependencies' : '--with-dependencies', '--no-install', '--no-scripts', '--no-plugins', '--no-audit', '--no-progress',
             // The site's image has the extensions (the agent doesn't); its build checks them.
             '--ignore-platform-req=ext-*',
             ...array_map(static fn (string $constraint): string => '--with='.$constraint, $with),
-        ], 900, $output)->orFail('Working out the update (composer update)');
+        ], 900, $output);
+
+        if ($restore instanceof \Closure) {
+            $restore();
+        }
+
+        $result->orFail('Working out the update (composer update)');
+    }
+
+    /**
+     * Whether Composer found no versions because it refuses those with known vulnerabilities.
+     */
+    public static function refusedForAdvisories(ProcessResult $result): bool
+    {
+        return str_contains($result->output."\n".$result->errorOutput, 'affected by security advisories');
+    }
+
+    /**
+     * Has this folder's composer.json allow versions with these known vulnerabilities, beside those it
+     * allows itself, until the closure it returns is called. Only these: with every one allowed, Composer
+     * would take the newest version of a package though it's flawed and an older one isn't. And in the
+     * file, since "--no-blocking" would allow known malware too. The lock is the same with or without it
+     * (it's no part of its content-hash).
+     *
+     * @param list<string> $ids
+     *
+     * @return \Closure(): void
+     */
+    private function allowAdvisories(string $directory, array $ids): \Closure
+    {
+        $file = $directory.'/composer.json';
+        $edit = static function (callable $change) use ($file): void {
+            $json = json_decode((string) file_get_contents($file), false, 512, \JSON_THROW_ON_ERROR);
+
+            if ($json instanceof \stdClass) {
+                $change($json);
+                file_put_contents($file, json_encode($json, \JSON_PRETTY_PRINT | \JSON_UNESCAPED_SLASHES | \JSON_UNESCAPED_UNICODE | \JSON_THROW_ON_ERROR)."\n");
+            }
+        };
+        $config = null;
+        $edit(static function (\stdClass $json) use (&$config, $ids): void {
+            $config = ($json->config ?? null) instanceof \stdClass ? $json->config : null;
+            $changed = $config instanceof \stdClass ? clone $config : new \stdClass();
+            $policy = ($changed->policy ?? null) instanceof \stdClass ? clone $changed->policy : new \stdClass();
+            $advisories = ($policy->advisories ?? null) instanceof \stdClass ? clone $policy->advisories : new \stdClass();
+            $own = $advisories->{'ignore-id'} ?? [];
+
+            // A list of IDs, or an object of them with why: added to as it is
+            if ($own instanceof \stdClass) {
+                $ignored = clone $own;
+
+                foreach ($ids as $id) {
+                    $ignored->{$id} ??= null;
+                }
+            } else {
+                $ignored = [...(\is_array($own) ? array_values($own) : []), ...$ids];
+            }
+
+            $advisories->{'ignore-id'} = $ignored;
+            $policy->advisories = $advisories;
+            $changed->policy = $policy;
+            $json->config = $changed;
+        });
+
+        // Not the whole file as it was: Composer raises its constraints after an update (bump-after-update).
+        return static function () use ($edit, &$config): void {
+            $edit(static function (\stdClass $json) use (&$config): void {
+                if ($config instanceof \stdClass) {
+                    $json->config = $config;
+                } else {
+                    unset($json->config);
+                }
+            });
+        };
     }
 
     /**
@@ -114,11 +190,46 @@ final readonly class Composer
     }
 
     /**
+     * The IDs of the known vulnerabilities in the packages of this folder's lock ("PKSA-…"), for update().
+     *
+     * @return list<string>
+     */
+    public function advisoryIds(string $directory): array
+    {
+        $ids = [];
+
+        foreach ($this->advisories($directory) as $list) {
+            foreach ($list as $advisory) {
+                if (\is_string($advisory['advisoryId'] ?? null) && '' !== $advisory['advisoryId']) {
+                    $ids[] = $advisory['advisoryId'];
+                }
+            }
+        }
+
+        sort($ids);
+
+        return array_values(array_unique($ids));
+    }
+
+    /**
      * Known vulnerabilities in the packages of this folder's lock, from Packagist's advisories.
      *
      * @return array<string, list<array{title: string, cve: ?string, link: ?string, severity: ?string}>> Package => advisories
      */
     public function audit(string $directory): array
+    {
+        return array_map(static fn (array $list): array => array_map(static fn (array $advisory): array => [
+            'title' => \is_string($advisory['title'] ?? null) ? $advisory['title'] : 'Advisory',
+            'cve' => \is_string($advisory['cve'] ?? null) ? $advisory['cve'] : null,
+            'link' => \is_string($advisory['link'] ?? null) ? $advisory['link'] : null,
+            'severity' => \is_string($advisory['severity'] ?? null) ? $advisory['severity'] : null,
+        ], $list), $this->advisories($directory));
+    }
+
+    /**
+     * @return array<string, non-empty-list<array<mixed>>> Package => its advisories as Composer reports them, by name
+     */
+    private function advisories(string $directory): array
     {
         $result = $this->composer($directory, ['audit', '--locked', '--format=json', '--no-plugins', '--abandoned=ignore'], 300);
 
@@ -135,16 +246,9 @@ final readonly class Composer
 
         foreach (\is_array($report) && \is_array($report['advisories'] ?? null) ? $report['advisories'] : [] as $package => $list) {
             foreach (\is_array($list) ? $list : [] as $advisory) {
-                if (!\is_array($advisory)) {
-                    continue;
+                if (\is_array($advisory)) {
+                    $advisories[(string) $package][] = $advisory;
                 }
-
-                $advisories[(string) $package][] = [
-                    'title' => \is_string($advisory['title'] ?? null) ? $advisory['title'] : 'Advisory',
-                    'cve' => \is_string($advisory['cve'] ?? null) ? $advisory['cve'] : null,
-                    'link' => \is_string($advisory['link'] ?? null) ? $advisory['link'] : null,
-                    'severity' => \is_string($advisory['severity'] ?? null) ? $advisory['severity'] : null,
-                ];
             }
         }
 

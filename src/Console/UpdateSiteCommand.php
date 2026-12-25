@@ -331,6 +331,12 @@ final readonly class UpdateSiteCommand
             $io->writeln(\sprintf('  <comment>Held</comment> %s: third-party packages and what only they need don\'t move in updates; "site:packages %s update <package> --third-party" moves one.', implode(', ', array_map(static fn (string $package, string $version): string => $package.' '.$version, array_keys($plan->held), $plan->held)), $plan->site));
         }
 
+        if ([] !== $plan->own) {
+            $io->section('The site\'s own themes and extensions');
+            $io->listing(array_merge(...array_map(static fn (array $change): array => array_map(static fn (array $line): string => \sprintf('%s: %s %s → %s', $change['path'], $line['package'], $line['from'], $line['to']), $change['lines']), $plan->own)));
+            $io->writeln('  <comment>Note</comment> They were made for the Quire the site has. This lets them be installed with the new one, not more: look at the site\'s pages after the update, which itself checks only its health, home page and sign-in page.');
+        }
+
         if ([] !== $plan->skeletonFiles) {
             $io->section('Files from the skeleton');
             $io->listing(array_map(static fn (array $change): string => \sprintf('%s: %s', $change['path'], match ($change['action']) {

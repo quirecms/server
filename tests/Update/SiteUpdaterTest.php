@@ -143,6 +143,8 @@ final class SiteUpdaterTest extends RegistryTestCase
     /** Whether quire:restore fails (as for a backup of another version of Quire) */
     private bool $restoreFails = false;
 
+    private const string THEME = "{\n  \"require\": {\"quire/core\": \"^0.1\"}\n}";
+
     /** Whether the site has a worker service */
     private bool $withWorker = true;
 
@@ -381,6 +383,65 @@ final class SiteUpdaterTest extends RegistryTestCase
         self::assertSame(self::OLD, $this->running, 'The image it had runs again.');
         self::assertSame([], $this->restored, 'No migration ran: its database is kept.');
         self::assertSame(Site::RUNNING, $this->registry->get($this->name)?->status);
+    }
+
+    public function testItsOwnThemesFileChangesWithItAndGoesBackWithAnUndo(): void
+    {
+        $theme = $this->ownTheme();
+        $updater = $this->updater();
+        $updater->update($this->planWithOwnTheme(), false, 'cli', 'darko', static fn (): null => null);
+        self::assertSame('{"require": {"quire/core": "^0.1.1"}}', file_get_contents($theme));
+        self::assertStringContainsString('themes/jane/composer.json: quire/core ^0.1 → ^0.1.1', implode("\n", $this->operations->lines($this->operations->latest()[0]['id'])));
+
+        $updater->undo($this->name, false, 'cli', 'darko', static fn (): null => null);
+        self::assertSame(self::THEME, file_get_contents($theme));
+    }
+
+    public function testItsOwnThemesFileIsAsItWasAfterAnUpdateThatFails(): void
+    {
+        $theme = $this->ownTheme();
+        $this->healthy = [self::OLD];
+
+        try {
+            $this->updater()->update($this->planWithOwnTheme(), false, 'cli', 'darko', static fn (): null => null);
+            self::fail('It didn\'t fail.');
+        } catch (UpdateFailed $e) {
+            self::assertTrue($e->restored);
+        }
+
+        self::assertContains('docker compose up', $this->runner->keys(), 'After the swap.');
+        self::assertSame(self::THEME, file_get_contents($theme), 'Byte for byte.');
+    }
+
+    public function testWhatACrashPutsBackHasItsOwnThemesFile(): void
+    {
+        $theme = $this->ownTheme();
+        $build = $this->runner->script['docker compose build'];
+        $intent = null;
+        $script = function (array $command, ?string $directory, ?string $inputFile) use ($build, &$intent): ProcessResult {
+            $intent = (string) file_get_contents($this->intentFile());
+
+            return $build(array_values(array_filter($command, \is_string(...))), $directory, $inputFile);
+        };
+        $this->runner->script['docker compose build'] = $script;
+        $updater = $this->updater();
+        $updater->update($this->planWithOwnTheme(), false, 'cli', 'darko', static fn (): null => null);
+        self::assertNotNull($intent);
+
+        // As if the agent had stopped while it built
+        file_put_contents($this->intentFile(), $intent);
+        self::assertSame(['jane' => 'put back as it was before'], $updater->recoverInterrupted(static fn (): null => null));
+        self::assertSame(self::THEME, file_get_contents($theme));
+    }
+
+    public function testAThemeEditedSinceThePlanStopsIt(): void
+    {
+        $theme = $this->ownTheme();
+        $plan = $this->planWithOwnTheme();
+        file_put_contents($theme, '{"require": {"quire/core": "^0.1", "acme/new": "^1.0"}}');
+
+        $this->expectExceptionMessageIsOrContains('changed since the update was planned');
+        $this->updater()->update($plan, false, 'cli', 'darko', static fn (): null => null);
     }
 
     public function testAFailedBuildChangesNothing(): void
@@ -1268,6 +1329,24 @@ final class SiteUpdaterTest extends RegistryTestCase
     {
         $this->repositories->follow($this->name, new Repository('git@git.example:me/jane.git', 'main'), $poll);
         $this->repositories->deployed($this->name, self::COMMIT_1);
+    }
+
+    private function ownTheme(): string
+    {
+        $site = $this->paths->site($this->name);
+        file_put_contents($site.'/composer.json', '{"require": {"quire/core": "^0.1"}, "repositories": [{"type": "path", "url": "themes/*"}]}');
+        new Filesystem()->dumpFile($site.'/themes/jane/composer.json', self::THEME);
+
+        return $site.'/themes/jane/composer.json';
+    }
+
+    private function planWithOwnTheme(): UpdatePlan
+    {
+        $plan = $this->plan();
+
+        return new UpdatePlan($plan->site, $plan->workspace, $plan->from, $plan->to, $plan->composerJson, $plan->packages, $plan->skeletonFiles, $plan->skeletonTarget, true, [], [], $plan->siteFiles, own: [
+            ['path' => 'themes/jane/composer.json', 'content' => '{"require": {"quire/core": "^0.1.1"}}', 'lines' => [['package' => 'quire/core', 'from' => '^0.1', 'to' => '^0.1.1']]],
+        ]);
     }
 
     /**

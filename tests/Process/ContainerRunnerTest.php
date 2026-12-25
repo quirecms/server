@@ -93,6 +93,31 @@ final class ContainerRunnerTest extends TestCase
         self::assertSame(['docker network inspect', 'docker run --rm', 'docker rm --force'], \array_slice($this->runner->keys(), 0, 3), 'Removed before its files are read.');
     }
 
+    public function testItGetsTheComposerFilesOfItsSubfoldersAndNothingThroughALink(): void
+    {
+        $filesystem = new Filesystem();
+        $filesystem->dumpFile($this->directory.'/themes/jane/composer.json', 'the theme\'s');
+        $filesystem->dumpFile($this->directory.'/themes/jane/theme.css', 'x');
+        $filesystem->mkdir($this->directory.'/extensions');
+        $filesystem->dumpFile($this->tmp.'/outside/composer.json', 'another\'s');
+        symlink($this->tmp.'/outside', $this->directory.'/themes/linked');
+        $this->program = static function (string $copy): void {
+            self::assertSame('the theme\'s', file_get_contents($copy.'/themes/jane/composer.json'));
+            self::assertFileDoesNotExist($copy.'/themes/jane/theme.css');
+            self::assertFileDoesNotExist($copy.'/themes/linked');
+            self::assertDirectoryExists($copy.'/extensions');
+            file_put_contents($copy.'/themes/jane/composer.json', 'changed');
+            file_put_contents($copy.'/composer.lock', 'new lock');
+            file_put_contents($copy.'/auth.json', 'x');
+        };
+
+        $this->subject()->run(['composer', 'update'], [], $this->directory);
+
+        self::assertSame('new lock', file_get_contents($this->directory.'/composer.lock'));
+        self::assertSame('the theme\'s', file_get_contents($this->directory.'/themes/jane/composer.json'), 'Only composer.json and composer.lock come back.');
+        self::assertFileDoesNotExist($this->directory.'/auth.json');
+    }
+
     public function testItRunsOnlyInAFolderOfFiles(): void
     {
         $this->expectException(\InvalidArgumentException::class);

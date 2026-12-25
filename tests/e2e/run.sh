@@ -867,6 +867,17 @@ check 'meanwhile visitors wait, or get "back in a moment": never an error of the
 check 'undoing it puts the older version back' "grep -q 'as it was before its update' $logs/undo.log && inside 'grep -A1 \"\\\"name\\\": \\\"symfony/yaml\\\"\" /srv/quire/sites/jane/composer.lock' | grep -q '\"v8.1.0\"' && [ \"\$(inside \"curl -sk $resolve -o /dev/null -w '%{http_code}' https://jane.test/\")\" = 200 ]"
 check 'what the new version added to its database is gone, and its own table is back' "[ \"\$(site_sql \"SELECT to_regclass('public.comment') IS NULL AND to_regclass('public.post') IS NOT NULL\")\" = t ]"
 
+# A theme of the site's own, as quire:make:theme makes one, naming the Quire it was made with: Composer, in
+# its container behind the gate, finds it, and an update to another release moves its line. Only planned
+# (--dry-run), on files put back after: the checks below are for a site from Packagist alone.
+inside 'cp -p /srv/quire/sites/jane/composer.json /root/jane-composer.json && mkdir -p /srv/quire/sites/jane/themes/own'
+inside 'echo "{\"name\": \"e2e/own\", \"type\": \"quire-theme\", \"require\": {\"quire/core\": \"^0.3\"}}" > /srv/quire/sites/jane/themes/own/composer.json'
+inside 'sed -i -e "s#^    \"type\": \"project\",#    \"type\": \"project\", \"repositories\": [{\"type\": \"path\", \"url\": \"themes/*\"}],#" -e "s#^        \"quire/core\":#        \"e2e/own\": \"*@dev\", \"quire/core\":#" /srv/quire/sites/jane/composer.json'
+inside 'quire-server site:update jane --to=0.6.1 --dry-run 2>&1' > "$logs"/own-theme.log || true
+check 'a site with a theme of its own moves to another Quire, the theme'\''s line shown' "grep -qF 'themes/own/composer.json: quire/core ^0.3 → ^0.6.1' $logs/own-theme.log && grep -q 'Nothing changed' $logs/own-theme.log # $logs/own-theme.log"
+check 'and the plan leaves the theme as it is' "inside 'grep -qF \"^0.3\" /srv/quire/sites/jane/themes/own/composer.json'"
+inside 'cp -p /root/jane-composer.json /srv/quire/sites/jane/composer.json && rm -r /srv/quire/sites/jane/themes/own'
+
 # A runtime image not signed by Quire's runtime workflow (a tag that never is): nothing is built on it.
 inside "sed -i '1a ARG RUNTIME=ghcr.io/quirecms/runtime:0.0-unsigned' /srv/quire/sites/jane/Dockerfile"
 inside 'quire-server site:update jane --yes 2>&1' | tee "$logs"/unsigned.log | sed 's/^/    /'
