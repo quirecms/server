@@ -4,6 +4,10 @@ All notable changes to Quire Server. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Security
+
+- **egulias/email-validator 4.0.7** (from 4.0.5), which checks the addresses the server's notification emails go to. It fixes flaws published on 2026-12-28 ([GHSA-gqww-hx7q-rvqm](https://github.com/egulias/EmailValidator/security/advisories/GHSA-gqww-hx7q-rvqm), [GHSA-8fc8-4g95-gg3h](https://github.com/egulias/EmailValidator/security/advisories/GHSA-8fc8-4g95-gg3h)). Those addresses come from the server's owner only, so nobody else could use them.
+
 ## [0.10.0] - 2026-12-25
 
 Updating Quire is all an owner does: the server moves everything Quire runs on with it, Symfony included, and the lines in the site's own themes and extensions that hold it back. Quire 0.7 needs this release. It updates a server on 0.6.0 or later.
