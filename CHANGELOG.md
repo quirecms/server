@@ -7,6 +7,7 @@ All notable changes to Quire Server. The format follows [Keep a Changelog](https
 ### Security
 
 - **egulias/email-validator 4.0.7** (from 4.0.5), which checks the addresses the server's notification emails go to. It fixes flaws published on 2026-12-28 ([GHSA-gqww-hx7q-rvqm](https://github.com/egulias/EmailValidator/security/advisories/GHSA-gqww-hx7q-rvqm), [GHSA-8fc8-4g95-gg3h](https://github.com/egulias/EmailValidator/security/advisories/GHSA-8fc8-4g95-gg3h)). Those addresses come from the server's owner only, so nobody else could use them.
+- **Composer 2.11.4** (from 2.11.3), which works out the versions a site's updates and added packages bring. It fixes security flaws, among them project code that ran in spite of `--no-plugins` and `--no-scripts` ([GHSA-9hpw-685q-356f](https://github.com/composer/composer/security/advisories/GHSA-9hpw-685q-356f)). The server gives Composer a site's `composer.json` and `composer.lock` files, not its code.
 
 ## [0.10.0] - 2026-12-25
 
