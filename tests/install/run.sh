@@ -3,7 +3,8 @@
 # For a throwaway Ubuntu 26.04 machine without Docker, as root:
 #
 #   run.sh update <from> <to>   <from> installed, a site added, updated to <to> by <from>'s own updater,
-#                               undone, and updated again
+#                               undone, and updated again; after each, the gate still has the site's
+#                               scope, and the site is built again
 #   run.sh fresh <version>      <version> installed on the clean machine, and a site added
 #
 # FROM_GATE and TO_GATE: the version of the Docker gate (YorvoGate) that <from> and the newest release run.
@@ -15,6 +16,7 @@ mode=$1
 : "${TO_GATE:?}"
 [ "$mode" != update ] || : "${FROM_GATE:?}"
 logs=${LOGS:-/root/install-test}
+here=$(cd "$(dirname "$0")" && pwd)
 mkdir -p "$logs"
 failures=0
 probes=''
@@ -122,6 +124,44 @@ add_site() {
 
 served() { check 'the site is served, with its title' sh -c "curl -sk --max-time 30 --resolve jane.test:443:127.0.0.1 https://jane.test/ | grep -q Jane"; }
 
+# What the Docker gate keeps of each site's scope across its own restarts and releases.
+# $1: a name for the logs
+gate_state() {
+	say 'What the Docker gate keeps of the sites'
+	# The gate has no shell: its files are read as Docker copies them
+	status=0
+	docker cp quire-server-gate-1:/var/lib/quire-gate/state.json - >"$logs/state-$1.tar" || status=$?
+	rm -rf "$logs/scopes-$1"
+	docker cp quire-server-gate-1:/etc/yorvogate/sites "$logs/scopes-$1" || status=$?
+	tar -xOf "$logs/state-$1.tar" >"$logs/state-$1.json" || status=$?
+	check 'its state file is read' [ "$status" = 0 ]
+	kept=$(tar --numeric-owner -tvf "$logs/state-$1.tar" | awk '{ print $1, $2 }')
+	echo "  $kept"
+	[ -n "${first_state:-}" ] || { first_state=$logs/state-$1.json; first_kept=$kept; }
+	check 'only its owner may read it' [ "${kept%% *}" = '-rw-------' ]
+	check 'its owner is the same as before' [ "$kept" = "$first_kept" ]
+	check 'it holds each site'\''s scope, as before' python3 "$here/gate-state.py" "$logs/state-$1.json" "$logs/scopes-$1" "$first_state"
+	quire-server logs gate >"$logs/gate-$1.log" 2>&1 || true
+	check 'the gate found nothing wrong with it' lacks '"msg":"state file"' "$logs/gate-$1.log"
+}
+
+loads() { quire-server logs gate 2>&1 | grep '"scope":"jane"' | grep -c '"endpoint":"image.load"' || true; }
+
+# The site built again, its image loaded through the gate: with a package more, or without it again.
+# $1: a name for the logs; $2: add or remove
+rebuild() {
+	say "Building the site again (site:packages jane $2 quire/analytics)"
+	before=$(loads)
+	status=0
+	quire-server site:packages jane "$2" quire/analytics --yes >"$logs/rebuild-$1.log" 2>&1 || status=$?
+	[ "$status" = 0 ] || tail -n 60 "$logs/rebuild-$1.log" | sed 's/^/    /'
+	check 'the site is built again' [ "$status" = 0 ]
+	after=$(loads)
+	echo "  images loaded through the gate: $before before, $after after"
+	check 'its image went through the Docker gate' [ "$after" -gt "$before" ]
+	served
+}
+
 probing() {
 	: >"$logs/probes-$1.log"
 	(while :; do printf '%s %s\n' "$(date -u +%H:%M:%S)" "$(site -o /dev/null -w '%{http_code}' || true)" >>"$logs/probes-$1.log"; sleep 1; done) &
@@ -158,18 +198,26 @@ case "$mode" in
 		install "$from"
 		runs "$from" "${FROM_GATE:?}"
 		add_site
+		gate_state added
 		installer "$to"
 		move update update --to="$to" --yes
 		runs "$to" "${TO_GATE:?}"
 		monitoring
 		served
+		gate_state update
+		rebuild update add
 		move undo update --undo --yes
 		runs "$from" "$FROM_GATE"
 		served
+		gate_state undo
+		rebuild undo remove
 		move update-again update --to="$to" --yes
 		runs "$to" "$TO_GATE"
 		monitoring
 		served
+		gate_state update-again
+		rebuild update-again add
+		gate_state end
 		;;
 	fresh)
 		install "$2"
