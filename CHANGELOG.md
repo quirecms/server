@@ -2,10 +2,21 @@
 
 All notable changes to Quire Server. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/). A release is made from a section here: its version's section is its notes.
 
-## [Unreleased]
+## [0.10.1] - 2026-12-31
+
+The Docker gate moves to YorvoGate 0.5.4, a security release, and the server's own packages get their security fixes. It updates a server on 0.6.0 or later.
+
+### Updating
+
+- **From 0.10.0:** `quire-server update --to=0.10.1`, in a quiet hour. The agent and the Docker gate start again on their new images; the front door and the shared PostgreSQL are the same as in 0.10.0 and keep running, and so do the sites.
+- **From 0.6.0 to 0.9.0:** the same command, but read the "Updating" of the releases in between first: what they say applies to you.
+- **From 0.5 or older:** update to 0.6.1 first (`quire-server update --to=0.6.1`), then to 0.10.1.
+- **Nothing to change in a site's files.** What YorvoGate 0.5.4 asks to check before an update, a site's network that names its own subnet, the server refuses already for a site that has no addresses assigned.
+- **`quire-server update --undo` back to 0.10.0** gives the server YorvoGate 0.5.3 again, which reads the same state file and keeps every site's scope. It's a way back from a broken update, not a place to stay.
 
 ### Security
 
+- **The Docker gate is YorvoGate 0.5.4** (from 0.5.3), pinned by digest and checked against its release workflow's signature for its tag. It refuses two kinds of request that 0.5.3 took: an `image.load` of anything but an archive that is certainly a tar, plain or compressed with gzip or bzip2, to its last byte (`load.invalid`), and a network with addresses of its own from a scope whose file has no `subnets` (`policy.network`). What BuildKit writes is taken as before, so sites build as they did. An image name loaded earlier stays: see [its release notes](https://github.com/yorvolabs/yorvogate/releases/tag/v0.5.4).
 - **egulias/email-validator 4.0.7** (from 4.0.5), which checks the addresses the server's notification emails go to. It fixes flaws published on 2026-12-28 ([GHSA-gqww-hx7q-rvqm](https://github.com/egulias/EmailValidator/security/advisories/GHSA-gqww-hx7q-rvqm), [GHSA-8fc8-4g95-gg3h](https://github.com/egulias/EmailValidator/security/advisories/GHSA-8fc8-4g95-gg3h)). Those addresses come from the server's owner only, so nobody else could use them.
 - **Composer 2.11.4** (from 2.11.3), which works out the versions a site's updates and added packages bring. It fixes security flaws, among them project code that ran in spite of `--no-plugins` and `--no-scripts` ([GHSA-9hpw-685q-356f](https://github.com/composer/composer/security/advisories/GHSA-9hpw-685q-356f)). The server gives Composer a site's `composer.json` and `composer.lock` files, not its code.
 
