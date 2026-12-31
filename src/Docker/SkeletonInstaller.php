@@ -56,10 +56,12 @@ final readonly class SkeletonInstaller
         try {
             $result = $this->createProject($directory, $version, $home, $say);
 
-            if (!$result->successful() && Failures::transient($result->output."\n".$result->errorOutput)) {
+            $failed = $result->output."\n".$result->errorOutput;
+
+            if (!$result->successful() && (Failures::transient($failed) || Failures::refusedDownload($failed))) {
                 // What the first try left (it made the folder, which didn't exist before), then once more
                 new Filesystem()->remove($directory);
-                $say(\sprintf("A download failed on the way (%s). Trying again in %d s…\n", Failures::explain($result->output."\n".$result->errorOutput)['why'] ?? 'a host didn\'t answer', (int) $this->retrySeconds));
+                $say(\sprintf("A download failed on the way (%s). Trying again in %d s…\n", Failures::explain($failed)['why'] ?? 'a host didn\'t answer', (int) $this->retrySeconds));
                 usleep((int) ($this->retrySeconds * 1_000_000));
                 $result = $this->createProject($directory, $version, $home, $say);
             }

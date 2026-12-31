@@ -65,6 +65,16 @@ final class Failures
             return ['why' => null === $host ? 'a host it needs couldn\'t be reached from this server' : $host.' couldn\'t be reached from this server', 'next' => 'Check the server\'s network and DNS (and that the host is up), then try again.'];
         }
 
+        $download = self::download($lines);
+
+        if (null !== $download) {
+            if (self::gone($download['reason'])) {
+                return ['why' => \sprintf('%s couldn\'t be downloaded: %s', $download['package'], self::clean($download['reason'], 500)), 'next' => 'Its host doesn\'t have what the site\'s composer.lock names, or doesn\'t show it to this server: update the package if that version is gone; if it\'s private, check the site\'s access to it.'];
+            }
+
+            return ['why' => \sprintf('%s couldn\'t be downloaded: %s', $download['package'], self::clean($download['reason'], 500)), 'next' => 'The site\'s code isn\'t the cause. Try again in a few minutes; if it goes on, check that the package\'s host serves it to this server (a proxy or firewall on the way; for a private package, the site\'s access to it).'];
+        }
+
         if (1 === preg_match('/process "(?:\/\S+(?: (?!-c )\S+)* -c )?(.{1,2000}?)"\s+did not complete successfully: exit code: (\d+)/s', $output, $match)) {
             // What the failing step said last ("#20 0.512 asset build failed: out of memory"), else its command
             $said = null;
@@ -109,6 +119,34 @@ final class Failures
         $output = (string) preg_replace('/\s+/', ' ', $output);
 
         return 1 === preg_match('/Could not resolve host|Failed to connect to|could not translate host name|Temporary failure in name resolution|Name (?:does not resolve|or service not known)|Connection timed out|Connection refused|Network is unreachable|i\/o timeout|TLS handshake timeout|Idle timeout reached for|curl error (?:6|7|28)\b/i', $output);
+    }
+
+    /**
+     * Whether a package's host refused its download, for whatever it says ("Could not authenticate
+     * against github.com", for one package among sixty that came from there): often a moment's fault of
+     * the host's, so it's tried again once. Not one that isn't there (HTTP 404, 410), or a full disk.
+     */
+    public static function refusedDownload(string $output): bool
+    {
+        $download = self::download($output);
+
+        return null !== $download && !self::gone($download['reason']) && 1 !== preg_match('/no space left on device/i', $download['reason']);
+    }
+
+    private static function gone(string $reason): bool
+    {
+        return 1 === preg_match('/\bHTTP\/[\d.]+ (?:404|410)\b/', $reason);
+    }
+
+    /**
+     * The download Composer gave up on, and why, in its own line (its error box below breaks the same
+     * words over several). Not one it got from the package's source instead.
+     *
+     * @return array{package: string, reason: string}|null
+     */
+    private static function download(string $lines): ?array
+    {
+        return 1 === preg_match('/Failed to download (\S+) from dist: ([^\n]++)(?!\n[^\n]*Now trying to download from)/', $lines, $match) ? ['package' => $match[1], 'reason' => $match[2]] : null;
     }
 
     /**

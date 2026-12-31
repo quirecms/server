@@ -341,6 +341,22 @@ final class SiteManagerTest extends RegistryTestCase
         self::assertStringContainsString('A download failed on the way (api.github.com answered HTTP 504', implode("\n", $this->operations->lines($id)));
     }
 
+    public function testABuildWhoseDownloadItsHostRefusedIsTriedOnceMore(): void
+    {
+        $failed = (string) file_get_contents(__DIR__.'/../Process/fixtures/fail-build-download-refused.txt');
+        $builds = 0;
+        $this->script['docker compose build'] = static function (array $command) use (&$builds, $failed): ProcessResult {
+            ++$builds;
+
+            return 1 === $builds ? new ProcessResult(self::strings($command), 1, '', $failed) : self::ok($command, '');
+        };
+
+        self::assertSame(Site::RUNNING, $this->manager()->add($this->request(), 'cli', 'darko', static fn (): null => null)->site->status);
+        self::assertSame(2, $builds);
+        $lines = implode("\n", $this->operations->lines($this->operations->latest()[0]['id']));
+        self::assertStringContainsString('A download failed on the way (dragonmantank/cron-expression couldn\'t be downloaded: Could not authenticate against github.com', $lines);
+    }
+
     public function testABuildWhoseHostCouldntBeReachedIsTriedOnceMoreInAll(): void
     {
         $unreachable = 'Failed to connect to cdn.jsdelivr.net port 443 after 1 ms: Could not connect to server for "https://cdn.jsdelivr.net/npm/crelt@1.0.7/+esm".';

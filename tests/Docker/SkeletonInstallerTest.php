@@ -50,6 +50,14 @@ final class SkeletonInstallerTest extends TestCase
         self::assertStringContainsString('Trying again in 0 s', $said);
     }
 
+    public function testADownloadItsHostRefusedIsTriedOnceMore(): void
+    {
+        $runner = $this->runner(["    Failed to download quire/skeleton from dist: Could not authenticate against github.com\n", null]);
+
+        self::assertSame('0.1.2', new SkeletonInstaller($runner, retrySeconds: 0.0)->create($this->directory, '^0.1'));
+        self::assertCount(2, $runner->runs);
+    }
+
     public function testASecondFailureFails(): void
     {
         $runner = $this->runner([self::GATEWAY_TIMEOUT, self::GATEWAY_TIMEOUT]);
