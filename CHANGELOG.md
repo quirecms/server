@@ -2,6 +2,14 @@
 
 All notable changes to Quire Server. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/). A release is made from a section here: its version's section is its notes.
 
+## [Unreleased]
+
+### Fixed
+
+- **An update of the server no longer fails because it met the server's own upkeep of a site.** An update, an undo, or an upgrade of PostgreSQL started soon after another could be refused with "An operation on a site runs", with nothing in "quire-server operations" to wait for. It now waits for what is being done to a site to finish, a minute at most, and nothing starts on another site meanwhile. If that takes longer, it's still refused with nothing changed, and says what it may be. A backup of every site isn't waited for: it's refused at once, and named. The night's backups and automatic updates of sites don't start while an update of the server waits or runs: they're made after it. An update to this release is still made by the release before it, so it's refused as before: try again after a minute.
+- **An upgrade of PostgreSQL copies a site added while it was being prepared.** The list of databases was made before its backup, so a site added after that would have been missing from the new PostgreSQL. It's made again once nothing can change.
+- **`quire-server update --undo --no-interaction` says it did nothing.** It ended without a word, as if it had worked. It now fails and names `--yes`, and so does `database:upgrade`.
+
 ## [0.10.1] - 2026-12-31
 
 The Docker gate moves to YorvoGate 0.5.4, a security release, and the server's own packages get their security fixes. It updates a server on 0.6.0 or later.

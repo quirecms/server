@@ -488,7 +488,21 @@ final class OffsiteBackupsTest extends RegistryTestCase
         return new OperationLog($this->connection, $this->schema);
     }
 
-    private function subject(): OffsiteBackups
+    public function testTheNightsBackupsWaitForAnUpdateOfTheServer(): void
+    {
+        self::assertTrue($this->subject(hour: '0')->due());
+
+        // An update of the server, in its own process, holds its lock (or waits for it: SiteLockTest)
+        $updater = $this->otherConnection();
+        self::assertTrue(new SiteLock($updater, $this->schema)->lockServer());
+        self::assertFalse($this->subject(hour: '0')->due(), 'Every site\'s backup would be refused.');
+        self::assertNull(new OperationLog($this->connection, $this->schema)->lastStarted(OffsiteBackups::NIGHTLY));
+
+        $updater->close();
+        self::assertTrue($this->subject(hour: '0')->due(), 'Made after it, the same night.');
+    }
+
+    private function subject(string $hour = '2'): OffsiteBackups
     {
         $operations = new OperationLog($this->connection, $this->schema);
         $repositories = new SiteGit($this->connection, $this->schema);
@@ -497,7 +511,7 @@ final class OffsiteBackupsTest extends RegistryTestCase
         $compose = new Compose($this->runner, new ComposePolicy(), new ComposeFiles(), new RuntimeImages($this->runner, new RuntimeFloors($this->connection, $this->schema)), new RuntimeBuilds($this->connection, $this->schema), GateFixture::gate($this->runner, $this->root, 'jane', 'jane-copy', 'old-site'), GateFixture::builders($this->runner, $this->root));
         $sites = new SiteManager($this->registry, $operations, new SiteLock($this->connection, $this->schema), new SkeletonInstaller($this->runner), new SiteDatabases($this->connection), new SiteFiles(), $compose, new DomainDirectory($this->paths->domains()), $this->paths, $git, $repositories, $keys, new SiteDatabaseDumps($this->runner, $compose, GateFixture::TRUSTED), GateFixture::links($this->runner, $this->connection, $this->schema), new SiteNetworks($this->connection, $this->schema), '');
         $updater = new SiteUpdater($this->registry, new SiteUpdates($this->connection, $this->schema), $repositories, $operations, new SiteLock($this->connection, $this->schema), $sites, $compose, new Images($this->runner, GateFixture::gate($this->runner, $this->root, 'jane', 'jane-copy', 'old-site')), $git, $this->paths);
-        $settings = new BackupSettings('s3:https://host/bucket', 'the-key', 'the-secret', 'a-long-random-password-0123456789');
+        $settings = new BackupSettings('s3:https://host/bucket', 'the-key', 'the-secret', 'a-long-random-password-0123456789', hour: $hour);
 
         return new OffsiteBackups($settings, new Restic($this->runner, $settings, $this->root.'/backups/.restic-cache'), $this->registry, $sites, new SiteLock($this->connection, $this->schema), $updater, $repositories, new UpdatePolicies($this->connection, $this->schema), $operations, $this->paths, $this->runner, GateFixture::TRUSTED, 'postgresql://postgres:x@quire-database:5432/postgres', $this->ledger, new BackupSigning($this->root.'/server/signing/backups.key', $this->ledger), new \Quire\Server\Backup\BackupWatch($settings, new Restic($this->runner, $settings, $this->root.'/backups/.restic-cache'), $this->ledger, new \Quire\Server\Notify\Checks($this->connection, $this->schema), new FakeBucket()->client()));
     }

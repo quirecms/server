@@ -7,6 +7,7 @@ namespace Quire\Server\ServerUpdate;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Exception as DBALException;
 use Quire\Server\Operation\OperationLog;
+use Quire\Server\Operation\ServerTurn;
 use Quire\Server\Registry\SiteLock;
 use Quire\Server\Release\Release;
 use Quire\Server\Release\Releases;
@@ -285,7 +286,7 @@ final readonly class ServerUpdater
     }
 
     /**
-     * Stops the agent (once no operation on a site runs), backs the server up, changes it, starts it
+     * Stops the agent (once nothing is done to a site, ServerTurn), backs the server up, changes it, starts it
      * and checks it runs the release it should; rolls it back to the backup if that fails.
      *
      * @param \Closure(): void       $change
@@ -295,9 +296,7 @@ final readonly class ServerUpdater
      */
     private function swap(ServerBackup $backup, \Closure $change, string $expected, \Closure $log): ServerBackup
     {
-        if (!$this->lock->lockServer()) {
-            throw new \DomainException('An operation on a site runs: try again when it\'s finished ("quire-server operations").');
-        }
+        new ServerTurn($this->lock, $this->operations)->take($log);
 
         $log('Stopping the agent (sites keep running)');
         // Until it's over, either way: what the machine's next start (and "quire-server") finds when

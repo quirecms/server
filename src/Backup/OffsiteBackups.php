@@ -98,7 +98,9 @@ final readonly class OffsiteBackups
     }
 
     /**
-     * Whether tonight's backups are due: set up, tonight's window open, and not run since it opened.
+     * Whether tonight's backups are due: set up, tonight's window open, and not run since it opened. Not
+     * while the server is updated, or an update waits to: each site's would be refused, and none made
+     * tonight. They're due again once it's over.
      */
     public function due(): bool
     {
@@ -113,7 +115,7 @@ final readonly class OffsiteBackups
             return false;
         }
 
-        return self::isDue($this->operations->lastStarted(self::NIGHTLY), $hour, $this->now());
+        return self::isDue($this->operations->lastStarted(self::NIGHTLY), $hour, $this->now()) && $this->lock->serverFree();
     }
 
     /**

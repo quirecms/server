@@ -14,6 +14,7 @@ use Quire\Server\Site\SiteName;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Attribute\Option;
 use Symfony\Component\Console\Command\Command;
+use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Style\SymfonyStyle;
 
 #[AsCommand(
@@ -21,8 +22,8 @@ use Symfony\Component\Console\Style\SymfonyStyle;
     description: 'Update the server itself to a newer release (or undo its last update)',
     help: <<<'HELP'
         Gets the release and checks it as the installer does (its signature, by Quire Server's release
-        workflow; its files' checksum; its image by digest), then: waits for operations on sites to
-        finish, backs the server up (its files, settings and database), replaces it and checks each
+        workflow; its files' checksum; its image by digest), then: waits for what is being done to sites to
+        finish (a minute at most), backs the server up (its files, settings and database), replaces it and checks each
         part is healthy. If anything fails, the server is put back as it was by itself. Sites keep
         running; they're offline only for the seconds the front door is replaced, when it changes.
 
@@ -43,6 +44,7 @@ final readonly class ServerUpdateCommand
 
     public function __invoke(
         SymfonyStyle $io,
+        InputInterface $input,
         #[Option(description: 'The release to update to, e.g. "0.2.0" (the latest when not given)')]
         ?string $to = null,
         #[Option(description: 'Only say whether there\'s a newer release')]
@@ -67,7 +69,7 @@ final readonly class ServerUpdateCommand
         }
 
         if ($undo) {
-            return $this->undo($io, $yes);
+            return $this->undo($io, $input, $yes);
         }
 
         $cut = $this->updater->cutShort();
@@ -105,7 +107,7 @@ final readonly class ServerUpdateCommand
         $io->title(\sprintf('Updating from %s to Quire Server %s', $from, $target));
 
         if (!$yes && !$io->confirm('Update now? Sites keep running.', true)) {
-            return Command::SUCCESS;
+            return Declined::say($io, $input);
         }
 
         try {
@@ -119,7 +121,7 @@ final readonly class ServerUpdateCommand
         return Command::SUCCESS;
     }
 
-    private function undo(SymfonyStyle $io, bool $yes): int
+    private function undo(SymfonyStyle $io, InputInterface $input, bool $yes): int
     {
         $backup = $this->updater->undoable();
 
@@ -158,7 +160,7 @@ final readonly class ServerUpdateCommand
         }
 
         if (!$yes && !$io->confirm('Undo it now? Sites keep running.', false)) {
-            return Command::SUCCESS;
+            return Declined::say($io, $input);
         }
 
         // 0.5 doesn't hold third-party packages where they are: their sites' automatic updates go off.

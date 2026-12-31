@@ -98,6 +98,14 @@ final readonly class UpdatePolicies
         $this->connection->executeStatement(\sprintf('UPDATE %s.site SET updates_checked_at = now() WHERE name = ?', $this->schema()), [$site->value]);
     }
 
+    /**
+     * As if it wasn't looked at: due again.
+     */
+    public function notChecked(SiteName $site): void
+    {
+        $this->connection->executeStatement(\sprintf('UPDATE %s.site SET updates_checked_at = NULL WHERE name = ?', $this->schema()), [$site->value]);
+    }
+
     private function schema(): string
     {
         return $this->connection->quoteSingleIdentifier($this->schema);

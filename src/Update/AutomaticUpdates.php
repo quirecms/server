@@ -8,6 +8,7 @@ use Quire\Server\Docker\RuntimeImages;
 use Quire\Server\Notify\Checks;
 use Quire\Server\Registry\RuntimeBuilds;
 use Quire\Server\Registry\SiteGit;
+use Quire\Server\Registry\SiteLock;
 use Quire\Server\Registry\SiteRegistry;
 use Quire\Server\Registry\UpdatePolicies;
 use Quire\Server\Site\ServerPaths;
@@ -54,13 +55,15 @@ final readonly class AutomaticUpdates
         private RuntimeImages $runtime,
         private RuntimeBuilds $builds,
         private ServerPaths $paths,
+        private SiteLock $lock,
         private string $hour = '3',
         private ?Checks $checks = null,
     ) {
     }
 
     /**
-     * The sites due tonight (or, $now, every site that gets automatic updates), one after the other.
+     * The sites due tonight (or, $now, every site that gets automatic updates), one after the other. It
+     * stops when the server is updated, or an update waits to: the sites left stay due, for after it.
      *
      * @param \Closure(string): void $say
      *
@@ -81,6 +84,12 @@ final readonly class AutomaticUpdates
         $outcomes = [];
 
         foreach ($sites as $site) {
+            if (!$this->lock->serverFree()) {
+                $say('The server is being updated: the sites left are looked at after it');
+
+                break;
+            }
+
             // Before: a site whose update fails isn't tried again every minute, only the next night.
             $this->policies->checked($site);
             $steps = static fn (string $step) => $say(\sprintf('%s: %s', $site, $step));
@@ -92,6 +101,11 @@ final readonly class AutomaticUpdates
             // Not just built: on a newer runtime, if there is one.
             if (self::UPDATED !== $outcome && self::FAILED !== $outcome) {
                 [$outcome, $detail] = $this->refresh($site, $channel, $steps) ?? [$outcome, $detail];
+            }
+
+            // The server's update came while this one was worked out, and refused it: due again after it
+            if (self::FAILED === $outcome && !$this->lock->serverFree()) {
+                $this->policies->notChecked($site);
             }
 
             $say(\sprintf('%s: %s%s', $site, $outcome, '' === $detail ? '' : ' ('.$detail.')'));
