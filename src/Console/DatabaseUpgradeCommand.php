@@ -10,6 +10,7 @@ use Quire\Server\ServerDatabase\DatabaseUpgrader;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Attribute\Option;
 use Symfony\Component\Console\Command\Command;
+use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Style\SymfonyStyle;
 
 #[AsCommand(
@@ -41,6 +42,7 @@ final readonly class DatabaseUpgradeCommand
 
     public function __invoke(
         SymfonyStyle $io,
+        InputInterface $input,
         #[Option(description: 'The major version to upgrade to, e.g. "19" (the newest this release runs when not given)')]
         ?string $to = null,
         #[Option(description: 'Only say which major runs and which this release can upgrade to')]
@@ -83,9 +85,9 @@ final readonly class DatabaseUpgradeCommand
         try {
             return match (true) {
                 $check => $this->check($io, $latest),
-                $undo => $this->undo($io, $yes),
-                $clean => $this->clean($io, $yes),
-                default => $this->upgrade($io, null === $to ? null : (int) $to, !$noBackup, $yes),
+                $undo => $this->undo($io, $input, $yes),
+                $clean => $this->clean($io, $input, $yes),
+                default => $this->upgrade($io, $input, null === $to ? null : (int) $to, !$noBackup, $yes),
             };
         } catch (\DomainException $e) {
             $io->error($e->getMessage());
@@ -121,7 +123,7 @@ final readonly class DatabaseUpgradeCommand
         return Command::SUCCESS;
     }
 
-    private function upgrade(SymfonyStyle $io, ?int $to, bool $backUp, bool $yes): int
+    private function upgrade(SymfonyStyle $io, InputInterface $input, ?int $to, bool $backUp, bool $yes): int
     {
         $to ??= $this->upgrader->newest();
         [, $version] = $this->upgrader->running();
@@ -141,7 +143,7 @@ final readonly class DatabaseUpgradeCommand
         ]);
 
         if (!$yes && !$io->confirm('Upgrade now?', false)) {
-            return Command::SUCCESS;
+            return Declined::say($io, $input);
         }
 
         $this->upgrader->upgrade($to, Requester::CHANNEL, Requester::name(), static fn (string $line) => $io->writeln('  '.$line), $backUp);
@@ -150,7 +152,7 @@ final readonly class DatabaseUpgradeCommand
         return Command::SUCCESS;
     }
 
-    private function undo(SymfonyStyle $io, bool $yes): int
+    private function undo(SymfonyStyle $io, InputInterface $input, bool $yes): int
     {
         $upgrade = $this->upgrader->undoable();
 
@@ -164,7 +166,7 @@ final readonly class DatabaseUpgradeCommand
         $io->warning(\sprintf('PostgreSQL %d\'s data is used as the upgrade left it: what every site and the server wrote since (content, sign-ins, sites added or removed) is lost. It stays in PostgreSQL %d\'s data, kept aside if you upgrade again, until "--clean".', $upgrade->from, $upgrade->to));
 
         if (!$yes && !$io->confirm('Undo it now? Sites using it are offline for a moment.', false)) {
-            return Command::SUCCESS;
+            return Declined::say($io, $input);
         }
 
         $this->upgrader->undo($upgrade, Requester::CHANNEL, Requester::name(), static fn (string $line) => $io->writeln('  '.$line));
@@ -173,7 +175,7 @@ final readonly class DatabaseUpgradeCommand
         return Command::SUCCESS;
     }
 
-    private function clean(SymfonyStyle $io, bool $yes): int
+    private function clean(SymfonyStyle $io, InputInterface $input, bool $yes): int
     {
         $others = $this->upgrader->clean(Requester::CHANNEL, Requester::name(), static function (): void {}, dryRun: true);
 
@@ -188,7 +190,7 @@ final readonly class DatabaseUpgradeCommand
         }
 
         if (!$yes && !$io->confirm(\sprintf('Remove the data of PostgreSQL %s for good?', implode(', ', $others)), false)) {
-            return Command::SUCCESS;
+            return Declined::say($io, $input);
         }
 
         $removed = $this->upgrader->clean(Requester::CHANNEL, Requester::name(), static fn (string $line) => $io->writeln('  '.$line));

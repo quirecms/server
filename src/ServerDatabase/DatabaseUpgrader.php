@@ -8,6 +8,7 @@ use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Exception as DBALException;
 use Quire\Server\Backup\BackupSettings;
 use Quire\Server\Operation\OperationLog;
+use Quire\Server\Operation\ServerTurn;
 use Quire\Server\Process\ProcessFailed;
 use Quire\Server\Registry\SiteLock;
 use Quire\Server\ServerUpdate\ServerFolder;
@@ -168,23 +169,12 @@ final readonly class DatabaseUpgrader
 
             $image = $images->image($to);
             $plan = $this->plan();
-            // pg_dump refuses a newer server than itself: every site's backup would fail after it.
-            $older = array_filter($this->containers->siteTools(), static fn (?int $major): bool => null !== $major && $major < $to);
-
-            if ([] !== $older) {
-                throw new \DomainException(\sprintf('Sites back up with the PostgreSQL tools of their runtime, which are older than %d in %s: their backups would fail after the upgrade. Upgrade once Quire\'s runtime ships PostgreSQL %1$d\'s tools and the sites are built on it (their automatic updates rebuild them).', $to, implode(', ', array_map(static fn (string $site, ?int $major): string => \sprintf('%s (%d)', $site, $major), array_keys($older), $older))));
-            }
-
+            $this->checkSiteTools($to);
             $log(\sprintf('PostgreSQL %s runs; upgrading it to %d (%d databases, %s)', $version, $to, \count($plan['databases']), $this->bytes($plan['bytes'])));
             $log(\sprintf('Getting PostgreSQL %d', $to));
             $this->stack->pull($image);
             $volume = $this->containers->volume();
-            $free = $this->containers->free($image, $volume);
-            $needed = (int) ($plan['bytes'] * self::ROOM) + self::ROOM_EXTRA;
-
-            if ($free < $needed) {
-                throw new \DomainException(\sprintf('The copy needs about %s on the server and %s is left: make room first (the old data stays until the upgrade is cleaned up).', $this->bytes($needed), $this->bytes($free)));
-            }
+            $this->checkRoom($plan['bytes'], $image, $volume);
 
             if (!$backUp) {
                 $log('Not backed up off the server first (asked so): the old data stays on this server, as the way back');
@@ -206,8 +196,18 @@ final readonly class DatabaseUpgrader
             throw $e;
         }
 
-        if (!$this->lock->lockServer()) {
-            throw new \DomainException('An operation on a site runs: try again when it\'s finished ("quire-server operations").');
+        try {
+            new ServerTurn($this->lock, $this->operations)->take($log);
+            // Again, now that nothing changes them: a site added while it backed up or waited has a database
+            // the first plan doesn't name, which wouldn't be copied.
+            $plan = $this->plan();
+            $this->checkSiteTools($to);
+            $this->checkRoom($plan['bytes'], $image, $volume);
+        } catch (\Throwable $e) {
+            $this->unlock();
+            $this->record('server.database-upgrade', $parameters, $channel, $requestedBy, $lines, $e);
+
+            throw $e;
         }
 
         $upgrade = new DatabaseUpgrade($this->upgradeDirectory(), $from, $to, DatabaseUpgrade::COPYING, [], new \DateTimeImmutable());
@@ -317,8 +317,12 @@ final readonly class DatabaseUpgrader
             throw $e;
         }
 
-        if (!$this->lock->lockServer()) {
-            throw new \DomainException('An operation on a site runs: try again when it\'s finished ("quire-server operations").');
+        try {
+            new ServerTurn($this->lock, $this->operations)->take($log);
+        } catch (\Throwable $e) {
+            $this->record('server.database-undo', $parameters, $channel, $requestedBy, $lines, $e);
+
+            throw $e;
         }
 
         $log(\sprintf('Undoing the upgrade from PostgreSQL %d to %d (%s)', $upgrade->from, $upgrade->to, $upgrade->createdAt->format('Y-m-d H:i')));
@@ -623,6 +627,26 @@ final readonly class DatabaseUpgrader
             return $this->running()[0];
         } catch (\RuntimeException) {
             return null;
+        }
+    }
+
+    private function checkSiteTools(int $to): void
+    {
+        // pg_dump refuses a newer server than itself: every site's backup would fail after it.
+        $older = array_filter($this->containers->siteTools(), static fn (?int $major): bool => null !== $major && $major < $to);
+
+        if ([] !== $older) {
+            throw new \DomainException(\sprintf('Sites back up with the PostgreSQL tools of their runtime, which are older than %d in %s: their backups would fail after the upgrade. Upgrade once Quire\'s runtime ships PostgreSQL %1$d\'s tools and the sites are built on it (their automatic updates rebuild them).', $to, implode(', ', array_map(static fn (string $site, ?int $major): string => \sprintf('%s (%d)', $site, $major), array_keys($older), $older))));
+        }
+    }
+
+    private function checkRoom(int $bytes, string $image, string $volume): void
+    {
+        $free = $this->containers->free($image, $volume);
+        $needed = (int) ($bytes * self::ROOM) + self::ROOM_EXTRA;
+
+        if ($free < $needed) {
+            throw new \DomainException(\sprintf('The copy needs about %s on the server and %s is left: make room first (the old data stays until the upgrade is cleaned up).', $this->bytes($needed), $this->bytes($free)));
         }
     }
 

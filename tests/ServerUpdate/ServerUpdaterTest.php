@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Quire\Server\Tests\ServerUpdate;
 
+use Doctrine\DBAL\Connection;
+use Quire\Server\Backup\OffsiteBackups;
 use Quire\Server\Console\ServerUpdateCommand;
 use Quire\Server\Database\DatabaseRestore;
 use Quire\Server\Operation\OperationLog;
@@ -389,18 +391,81 @@ final class ServerUpdaterTest extends RegistryTestCase
         self::assertStringNotContainsString('signing/', (string) file_get_contents($this->root.'/server/'.ServerFolder::MANIFEST));
     }
 
-    public function testItWaitsForOperationsOnSites(): void
+    public function testItWaitsForWhatIsDoneToASite(): void
     {
-        $other = $this->otherConnection();
-        // An operation on a site runs (it holds the server's lock, shared).
-        $other->fetchOne('SELECT pg_advisory_lock_shared(hashtextextended(?, 0))', [$this->schema.':server']);
+        $other = $this->busySite();
+
+        $this->updater('0.1.1')->update(new Version('0.2.0'), 'cli', 'darko', function (string $line) use ($other): void {
+            $this->said[] = $line;
+
+            // It finishes while the update waits
+            if (str_starts_with($line, 'Waiting for what is being done to a site')) {
+                $other->close();
+            }
+        });
+
+        self::assertSame(self::NEW, $this->agent);
+        self::assertContains('Waiting for what is being done to a site to finish (a minute at most)', $this->said);
+    }
+
+    public function testWhatIsStillDoneToASiteAfterTheWaitChangesNothing(): void
+    {
+        $other = $this->busySite();
+        $before = file_get_contents($this->server.'/server.env');
+
+        $failure = $this->failsAndRuns('/^Something is still being done to a site: an operation .* or the agent\'s own upkeep/', self::OLD);
+        self::assertTrue($failure->restored);
+        self::assertNotContains('docker compose stop', $this->runner->keys());
+        self::assertSame($before, file_get_contents($this->server.'/server.env'));
+        self::assertNull($this->updater('0.1.1')->cutShort());
+
+        $other->close();
+        $this->update();
+        self::assertSame(self::NEW, $this->agent, 'A later try works.');
+    }
+
+    /**
+     * It takes the lock site by site: were the update to wait in line, those after the one it waited for
+     * would be refused, and left out of that backup.
+     */
+    public function testABackupOfEverySiteIsntWaitedFor(): void
+    {
+        $other = $this->busySite();
+        $backup = $this->operations->start(OffsiteBackups::NIGHTLY, null, [], 'agent', 'automatic');
 
         try {
-            $this->failsAndRuns('/An operation on a site runs/', self::OLD);
-            self::assertNotContains('docker compose stop', $this->runner->keys());
+            $this->failsAndRuns('/^A backup of every site runs \\(backups\\.nightly\\)/', self::OLD);
+            self::assertNotContains('Waiting for what is being done to a site to finish (a minute at most)', $this->said);
         } finally {
+            $backup->succeed();
             $other->close();
         }
+    }
+
+    /**
+     * Another process works on a site: it holds the server's lock, shared.
+     */
+    private function busySite(): Connection
+    {
+        $other = $this->otherConnection();
+        $other->fetchOne('SELECT pg_advisory_lock_shared(hashtextextended(?, 0))', [$this->schema.':server']);
+
+        return $other;
+    }
+
+    public function testAnUndoWithNobodyToAskSaysItChangedNothing(): void
+    {
+        $this->update();
+        $undo = $this->command('0.2.0', new UpdatePolicies($this->connection, $this->schema));
+
+        self::assertSame(Command::FAILURE, $undo->execute(['--undo' => true], ['interactive' => false]));
+        self::assertStringContainsString('Nothing changed: it asks first', $undo->getDisplay());
+        self::assertStringContainsString('"--yes"', $undo->getDisplay());
+
+        $undo->setInputs(['no']);
+        self::assertSame(Command::SUCCESS, $undo->execute(['--undo' => true]));
+        self::assertStringContainsString('Nothing changed.', $undo->getDisplay());
+        self::assertSame(self::NEW, $this->agent);
     }
 
     public function testNoOperationOnASiteStartsWhileItUpdates(): void
@@ -745,7 +810,7 @@ final class ServerUpdaterTest extends RegistryTestCase
             new Releases(new GitHubReleases($this->runner), $this->runner),
             new ServerFolder($this->runner, $this->root),
             new ServerStack($this->runner, 'unix:///var/run/docker.sock', 's3cret'),
-            new SiteLock($this->connection, $this->schema),
+            new SiteLock($this->connection, $this->schema, serverWait: 100),
             $this->connection,
             $this->operations,
             $this->root,

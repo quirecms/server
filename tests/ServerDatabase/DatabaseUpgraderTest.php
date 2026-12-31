@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace Quire\Server\Tests\ServerDatabase;
 
-use Doctrine\DBAL\DriverManager;
+use Doctrine\DBAL\Connection;
 use Quire\Server\Backup\BackupSettings;
 use Quire\Server\Network\SiteLinks;
 use Quire\Server\Operation\OperationLog;
@@ -57,6 +57,9 @@ final class DatabaseUpgraderTest extends RegistryTestCase
 
     /** The major started beside the server's, if any */
     private ?int $beside = null;
+
+    /** @var list<string> */
+    private array $databases = ['quire_server', 'site_jane'];
 
     private bool $copied = false;
     private bool $copyDiffers = false;
@@ -171,8 +174,8 @@ final class DatabaseUpgraderTest extends RegistryTestCase
                 default => ScriptedRunner::ok($command, $this->inventory($command)),
             },
             'docker exec --interactive' => function (array $command): ProcessResult {
-                self::assertSame([DatabaseContainers::BESIDE, 'sh', '-s', '--', 'quire_server', 'site_jane'], \array_slice($command, 3));
-                self::assertSame(['quire_server', 'site_jane'], array_keys($this->closed), 'No site connects while it\'s copied.');
+                self::assertSame([DatabaseContainers::BESIDE, 'sh', '-s', '--', ...$this->databases], \array_slice($command, 3));
+                self::assertSame($this->databases, array_keys($this->closed), 'No site connects while it\'s copied.');
                 $this->copied = true;
 
                 return ScriptedRunner::ok($command, "Copying the roles\nCopying quire_server\nCopying site_jane\n");
@@ -342,23 +345,97 @@ final class DatabaseUpgraderTest extends RegistryTestCase
         self::assertNull($this->upgrader()->latest());
     }
 
-    public function testItWaitsForOperationsOnSites(): void
+    public function testWhatIsStillDoneToASiteAfterTheWaitChangesNothing(): void
     {
-        /** @var array{driver: 'pdo_pgsql'} $params The same database, through a connection of its own */
-        $params = $this->connection->getParams();
-        $other = DriverManager::getConnection($params);
-        $other->fetchOne('SELECT pg_advisory_lock_shared(hashtextextended(?, 0))', [$this->schema.':server']);
+        $other = $this->busySite();
 
         try {
             $this->upgrader()->upgrade(19, 'cli', 'darko', $this->say(...));
             self::fail('It upgraded.');
         } catch (\DomainException $e) {
-            self::assertStringContainsString('An operation on a site runs', $e->getMessage());
-        } finally {
-            $other->close();
+            self::assertStringContainsString('Something is still being done to a site', $e->getMessage());
         }
 
         self::assertNotContains('docker compose stop', $this->runner->keys());
+        self::assertSame('failed', $this->operations->latest()[0]['status']);
+        self::assertNull($this->upgrader()->latest());
+
+        $other->close();
+        $this->upgrader()->upgrade(19, 'cli', 'darko', $this->say(...));
+        self::assertSame(19, $this->postgres, 'A later try works.');
+    }
+
+    public function testASiteAddedWhileItWaitedIsCopiedToo(): void
+    {
+        $other = $this->busySite();
+
+        $this->upgrader()->upgrade(19, 'cli', 'darko', function (string $line) use ($other): void {
+            $this->say($line);
+
+            if (str_starts_with($line, 'Waiting for what is being done to a site')) {
+                $this->databases[] = 'site_kim';
+                $other->close();
+            }
+        });
+
+        self::assertSame(19, $this->postgres);
+        self::assertNotEmpty(preg_grep('/^The same in both: .* 3 databases/', $this->said), implode("\n", $this->said));
+    }
+
+    public function testWhatChangedWhileItWaitedIsCheckedAgain(): void
+    {
+        $other = $this->busySite();
+
+        try {
+            $this->upgrader()->upgrade(19, 'cli', 'darko', function (string $line) use ($other): void {
+                if (str_starts_with($line, 'Waiting for what is being done to a site')) {
+                    $this->siteTools = 18;
+                    $other->close();
+                }
+            });
+            self::fail('It upgraded.');
+        } catch (\DomainException $e) {
+            self::assertStringContainsString('older than 19', $e->getMessage());
+        }
+
+        self::assertNotContains('docker compose stop', $this->runner->keys());
+        $free = $this->otherConnection();
+        self::assertTrue(new SiteLock($free, $this->schema)->lockServer(), 'It holds the lock no more.');
+        $free->close();
+    }
+
+    public function testUndoingAnUpgradeWaitsToo(): void
+    {
+        $this->upgrader()->upgrade(19, 'cli', 'darko', $this->say(...));
+        $upgrade = $this->upgrader()->undoable();
+        self::assertInstanceOf(DatabaseUpgrade::class, $upgrade);
+        $other = $this->busySite();
+
+        try {
+            $this->upgrader()->undo($upgrade, 'cli', 'darko', $this->say(...));
+            self::fail('It was undone.');
+        } catch (\DomainException $e) {
+            self::assertStringContainsString('Something is still being done to a site', $e->getMessage());
+        }
+
+        self::assertSame(19, $this->postgres);
+        $this->upgrader()->undo($upgrade, 'cli', 'darko', static function (string $line) use ($other): void {
+            if (str_starts_with($line, 'Waiting for what is being done to a site')) {
+                $other->close();
+            }
+        });
+        self::assertSame(18, $this->postgres);
+    }
+
+    /**
+     * Another process works on a site: it holds the server's lock, shared.
+     */
+    private function busySite(): Connection
+    {
+        $other = $this->otherConnection();
+        $other->fetchOne('SELECT pg_advisory_lock_shared(hashtextextended(?, 0))', [$this->schema.':server']);
+
+        return $other;
     }
 
     public function testUndoingAnUpgrade(): void
@@ -584,7 +661,7 @@ final class DatabaseUpgraderTest extends RegistryTestCase
             new ServerFolder($runner, $this->root),
             new ServerStack($runner, 'unix:///var/run/docker.sock', 's3cret'),
             new DatabaseContainers($runner, 'unix:///var/run/docker.sock', 's3cret', static function (): void {}),
-            new SiteLock($this->connection, $this->schema),
+            new SiteLock($this->connection, $this->schema, serverWait: 100),
             $this->connection,
             $this->operations,
             $backups ?? new BackupSettings('', '', '', '', 'us-east-1', 'quire-server', '2', '7 daily'),
@@ -645,7 +722,7 @@ final class DatabaseUpgraderTest extends RegistryTestCase
     {
         return match (true) {
             str_contains($sql, 'server_version_num') => \sprintf("%d0006 %d.6\n", $this->postgres, $this->postgres),
-            DatabaseCheck::DATABASES === $sql => "quire_server|true\nsite_jane|true\n",
+            DatabaseCheck::DATABASES === $sql => implode('', array_map(static fn (string $name): string => $name."|true\n", $this->databases)),
             DatabaseCheck::POSTGRES_DATABASE === $sql => $this->postgresTables."\n",
             DatabaseCheck::SIZE === $sql => "73400320\n",
             str_starts_with($sql, 'ALTER DATABASE') => $this->connectionLimit($sql),

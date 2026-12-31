@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Quire\Server\Registry;
 
 use Doctrine\DBAL\Connection;
+use Doctrine\DBAL\Exception\DriverException;
 use Quire\Server\ServerUpdate\ServerSwap;
 use Quire\Server\Site\SiteName;
 
@@ -20,10 +21,15 @@ use Quire\Server\Site\SiteName;
  */
 final readonly class SiteLock
 {
+    /** PostgreSQL's lock_not_available: lock_timeout ended the wait */
+    private const string TIMED_OUT = '55P03';
+
     public function __construct(
         private Connection $connection,
         private string $namespace = 'quire-server',
         private ?ServerSwap $swap = null,
+        /** How long the server's lock is waited for, in milliseconds */
+        private int $serverWait = 60_000,
     ) {
     }
 
@@ -64,11 +70,66 @@ final readonly class SiteLock
 
     /**
      * The server's lock, alone: true when no operation on a site runs (and none can start until it's
-     * released, or this connection ends).
+     * released, or this connection ends). Held by one, it's waited for in PostgreSQL's queue rather than
+     * asked for again and again: work that goes from site to site frees it only for an instant in
+     * between, and once this waits, run() refuses the next site.
+     *
+     * @param (\Closure(): void)|null $waiting Called before it waits; it may throw instead
+     *
+     * @return bool False when it was still held after the wait: nothing is held then
      */
-    public function lockServer(): bool
+    public function lockServer(?\Closure $waiting = null): bool
     {
-        return true === $this->connection->fetchOne('SELECT pg_try_advisory_lock(hashtextextended(?, 0))', [$this->namespace.':server']);
+        $key = $this->namespace.':server';
+
+        if (true === $this->connection->fetchOne('SELECT pg_try_advisory_lock(hashtextextended(?, 0))', [$key])) {
+            return true;
+        }
+
+        if ($waiting instanceof \Closure) {
+            $waiting();
+        }
+
+        $before = $this->connection->fetchOne("SELECT current_setting('lock_timeout')");
+        $this->connection->fetchOne("SELECT set_config('lock_timeout', ?, false)", [$this->serverWait.'ms']);
+
+        try {
+            $this->connection->fetchOne('SELECT pg_advisory_lock(hashtextextended(?, 0))', [$key]);
+
+            return true;
+        } catch (DriverException $e) {
+            if (self::TIMED_OUT !== $e->getSQLState()) {
+                throw $e;
+            }
+
+            return false;
+        } finally {
+            $this->connection->fetchOne("SELECT set_config('lock_timeout', ?, false)", [$before]);
+        }
+    }
+
+    /**
+     * Whether work on sites may start: no update of the server runs, or waits for its lock. For work
+     * that goes from site to site and is done once a night: started now, it would find every site
+     * refused, and not come back to them before the next.
+     *
+     * @phpstan-impure Another process may take it between two calls
+     */
+    public function serverFree(): bool
+    {
+        if (true === $this->swap?->running()) {
+            return false;
+        }
+
+        $key = $this->namespace.':server';
+
+        if (true !== $this->connection->fetchOne('SELECT pg_try_advisory_lock_shared(hashtextextended(?, 0))', [$key])) {
+            return false;
+        }
+
+        $this->connection->fetchOne('SELECT pg_advisory_unlock_shared(hashtextextended(?, 0))', [$key]);
+
+        return true;
     }
 
     public function unlockServer(): void
