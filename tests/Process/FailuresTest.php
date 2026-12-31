@@ -28,6 +28,7 @@ final class FailuresTest extends TestCase
         yield 'the Git host unreachable (#16)' => ['fail-git-host-unreachable.txt', '172.21.0.5 couldn\'t be reached from this server', 'network and DNS'];
         yield 'Packagist unreachable (#17)' => ['fail-offline-site-add.txt', 'repo.packagist.org couldn\'t be reached from this server', 'network and DNS'];
         yield 'GitHub\'s 504 on one download, mid-build (droplet scale test, 2026-11-05)' => ['fail-build-download-504.txt', 'api.github.com answered HTTP 504 while symfony/process was downloaded: a problem on its side or on the way, usually brief', 'Try again in a few minutes'];
+        yield 'GitHub refusing one download of many, mid-build (an end-to-end run, 2026-12-29)' => ['fail-build-download-refused.txt', 'dragonmantank/cron-expression couldn\'t be downloaded: Could not authenticate against github.com: Could not fetch https://api.github.com/repos/dragonmantank/cron-expression/zipball/4189372ffeff09bf14f731f67a9de90c7b413ebe: The enterprise named in the \'sec-GitHub-allowed-enterprise\' header cannot be found. Ensure that the \'123456\' is entered correctly in the firewall or proxy settings. Contact your network administrator if this error persists.', 'The site\'s code isn\'t the cause. Try again in a few minutes'];
         yield 'a package that doesn\'t exist (#13)' => ['fail-update-missing-package-oplog.txt', 'Composer couldn\'t work out the versions to install: Root composer.json requires quire/does-not-exist, it could not be found in any version, there may be a typo in the package name.', 'composer.json'];
     }
 
@@ -113,6 +114,45 @@ final class FailuresTest extends TestCase
         foreach (['fail-build-download-504.txt', 'fail-disk-full-deploy.txt', 'fail-update-build-step.txt', 'fail-deploy-key-removed.txt'] as $fixture) {
             self::assertFalse(Failures::unreachable((string) file_get_contents(__DIR__.'/fixtures/'.$fixture)), $fixture);
         }
+    }
+
+    public function testADownloadItsHostRefusedIsTriedAgainUnlessItIsntThere(): void
+    {
+        $refused = "    Failed to download acme/shop from dist: %s\n";
+        self::assertTrue(Failures::refusedDownload((string) file_get_contents(__DIR__.'/fixtures/fail-build-download-refused.txt')));
+        self::assertTrue(Failures::refusedDownload(\sprintf($refused, 'The "https://api.github.com/repos/acme/shop/zipball/1" file could not be downloaded (HTTP/2 403 )')));
+
+        self::assertFalse(Failures::refusedDownload(\sprintf($refused, 'The "https://api.github.com/repos/acme/shop/zipball/1" file could not be downloaded (HTTP/2 404 )')), 'Not there in 30 s either.');
+        self::assertFalse(Failures::refusedDownload(\sprintf($refused, 'file_put_contents(): Write of 8192 bytes failed with errno=28 No space left on device')));
+
+        foreach (['fail-update-build-step.txt', 'fail-update-missing-package-oplog.txt', 'fail-disk-full-deploy.txt'] as $fixture) {
+            self::assertFalse(Failures::refusedDownload((string) file_get_contents(__DIR__.'/fixtures/'.$fixture)), $fixture);
+        }
+    }
+
+    public function testADownloadThatIsntThereHasItsOwnAdvice(): void
+    {
+        foreach (['404', '410'] as $status) {
+            $explained = Failures::explain('    Failed to download acme/shop from dist: The "https://api.github.com/repos/acme/shop/zipball/1" file could not be downloaded (HTTP/2 '.$status." )\n");
+
+            self::assertNotNull($explained);
+            self::assertStringStartsWith('acme/shop couldn\'t be downloaded: The "https://api.github.com/', $explained['why']);
+            self::assertStringContainsString('update the package if that version is gone', $explained['next']);
+            self::assertStringNotContainsString('Try again', $explained['next']);
+        }
+    }
+
+    public function testADownloadThatWorkedFromItsSourceIsntWhatFailed(): void
+    {
+        $output = implode("\n", [
+            '#17 1.031     Failed to download acme/shop from dist: The "https://example.com/shop.zip" file could not be downloaded (HTTP/2 403 )',
+            '#17 1.032     Now trying to download from source',
+            '#20 0.512 asset build failed: out of memory',
+            '#20 ERROR: process "/bin/bash -euxo pipefail -c composer dump-env prod" did not complete successfully: exit code: 3',
+        ]);
+
+        self::assertFalse(Failures::refusedDownload($output));
+        self::assertSame('a step of its build failed (exit code 3): asset build failed: out of memory', Failures::explain($output)['why'] ?? null);
     }
 
     public function testWhatItDoesntKnowIsNotGuessed(): void

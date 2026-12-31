@@ -150,8 +150,8 @@ final readonly class Compose
             $said = $built->output."\n".$built->errorOutput;
 
             // A download that failed on the way (a host's 504, a connection cut, a host that's gone for a
-            // moment) passes by itself: once more, whatever the second one fails with
-            if (!$built->successful() && (Failures::transient($said) || Failures::unreachable($said))) {
+            // moment, one package refused) passes by itself: once more, whatever the second one fails with
+            if (!$built->successful() && (Failures::transient($said) || Failures::unreachable($said) || Failures::refusedDownload($said))) {
                 $say(\sprintf("A download failed on the way (%s). Trying again in %d s…\n", Failures::explain($said)['why'] ?? 'a host didn\'t answer', (int) $this->retrySeconds));
                 usleep((int) ($this->retrySeconds * 1_000_000));
                 $built = $this->compose($project, ['build', '--pull', '--builder', $builder, ...$arguments], timeout: 1800, output: $output);
