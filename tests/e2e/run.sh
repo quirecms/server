@@ -23,7 +23,7 @@
 #                                             updated with that release's own updater to a published 0.7
 #                                             (E2E_ROLLBACK_NEXT, else 0.7.3: YorvoGate 0.4.0), moved to this
 #                                             checkout and rolled back again; then the same with the
-#                                             published 0.8 (E2E_ROLLBACK_LATEST, else 0.8.0: YorvoGate 0.5.0),
+#                                             published 0.10 (E2E_ROLLBACK_LATEST, else 0.10.1: YorvoGate 0.5.4),
 #                                             whose gate keeps its state both ways: every site served after
 #                                             each step
 #   E2E_CACHE=1 tests/e2e/run.sh …     keeps the machine's images and build cache between runs
@@ -1421,10 +1421,10 @@ check "both sites are served by $next again, with no deploy" 'served jane && ser
 check 'a site'\''s own command works through its scope' "inside 'quire-server site:console jane quire:about 2>&1' | grep -q 'Quire'"
 check "the front door reads $next's files again" front_files_match
 
-# The way a server on 0.8 comes to this release, and back: its gate is YorvoGate 0.5.0, whose state file
+# The way a server on 0.10 comes to this release, and back: its gate is YorvoGate 0.5.4, whose state file
 # is version 2, as this release's. Each gate reads what the other wrote and keeps it, so neither says
 # anything of it. With $next's own updater first (a published release, its signatures checked).
-latest=${E2E_ROLLBACK_LATEST:-0.8.0}
+latest=${E2E_ROLLBACK_LATEST:-0.10.1}
 echo "== $next updates itself to Quire Server $latest"
 inside "quire-server update --to=$latest --yes 2>&1" > "$logs"/update-latest.log || true
 sed 's/^/    /' "$logs"/update-latest.log | tail -6
@@ -1438,6 +1438,13 @@ check 'its gate holds both sites in its state file' "state_held $logs/state-late
 # A gate that started (its log isn't empty) and said nothing of its state file: it kept what it read
 state_kept() { [ -s "$1" ] && [ "$(state_said "$1" | wc -l)" -eq 0 ]; }
 archive
+
+# This checkout's gate checks the running server's settings and sites first, beside the running gate: what
+# it would refuse, and each container that wouldn't start again under it
+beside="docker run --rm --network none --user 0:59990 --group-add 0 --cap-drop ALL --volumes-from quire-server-gate-1 $gate_pin check --docker --config /etc/yorvogate/yorvogate.yaml"
+inside "$beside 2>&1" > "$logs"/gate-before.log && before=yes || before=no
+sed 's/^/    /' "$logs"/gate-before.log
+check "the checkout's gate takes this server's settings and sites, before the update" "[ $before = yes ] && grep -q '2 scopes' $logs/gate-before.log # $logs/gate-before.log"
 
 echo "== It moves to this checkout, from $latest: its gate keeps $latest's state file"
 inside "printf '{\"from\":\"%s\",\"to\":\"dev\"}\n' $latest > /srv/quire/backups/server/swap.json && chmod 600 /srv/quire/backups/server/swap.json"
@@ -1476,6 +1483,12 @@ check 'its final backup is kept' "inside 'ls /srv/quire/backups/demo/final-*.tar
 check 'its containers and its own database'\''s volume are gone' "! inside 'docker ps -a --format \"{{.Names}}\"' | grep -q '^demo-' && ! inside 'docker volume ls -q' | grep -q '^demo_database_data\$'"
 check 'the server'\''s PostgreSQL still runs' "inside 'quire-server ps --format \"{{.Service}} {{.Health}}\"' | grep -q 'database healthy'"
 fi
+
+# Every refusal of the gate that runs at the end, by its code: what this part asked for that it doesn't get
+echo '== What the gate refused, by its last log'
+inside 'docker logs quire-server-gate-1 2>&1' > "$logs"/gate-end.log || true
+grep -E '"msg": ?"refused' "$logs"/gate-end.log | sed -n 's/.*"code": *"\([^"]*\)".*/\1/p' | sort | uniq -c | sed 's/^/    /'
+grep -E '"msg": ?"refused' "$logs"/gate-end.log | head -40 | cut -c1-600 | sed 's/^/    | /'
 
 echo
 if [ "$failures" -eq 0 ]; then echo 'All checks passed.'; else echo "$failures check(s) failed."; exit 1; fi

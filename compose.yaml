@@ -196,7 +196,7 @@ services:
   # network at all: only the agent mounts its sockets. Root without capabilities, as Docker's socket
   # is root's (whoever holds that socket is root on the host anyway).
   gate:
-    image: ghcr.io/yorvolabs/yorvogate:0.5.4@sha256:c002361592ba9eba2262966ef2300c8bbe41d6ca67658d7778bc42d41c539c0a
+    image: ghcr.io/yorvolabs/yorvogate:1.0.0-rc.3@sha256:ee13973239b4252261a6f24cb5a609f6f882bc71e8d2569cef32722544aa4dcc
     restart: unless-stopped
     # Made again when its policy changes (as the front door's)
     labels:
